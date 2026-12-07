@@ -26,6 +26,8 @@ namespace PVVT.Cam
         private float _orbitYaw;
         private float _orbitPitch = 16f;
         private float _orbitDistance = 8.5f;
+        private float _firstPersonYaw;
+        private float _firstPersonPitch = 4f;
         private float _impactShake;
 
         public void Initialize(
@@ -98,8 +100,8 @@ namespace PVVT.Cam
             int next = ((int)CurrentMode + 1) % 5;
             CurrentMode = (CameraViewMode)next;
 
-            if (CurrentMode == CameraViewMode.CabinFirstPerson || CurrentMode == CameraViewMode.HoodTactical)
-                MouseOrbitActive = false;
+            _firstPersonYaw = 0f;
+            _firstPersonPitch = 4f;
 
             _cam.fieldOfView = CurrentMode == CameraViewMode.CabinFirstPerson ? 68f : 60f;
             SnapToAnchor();
@@ -109,28 +111,42 @@ namespace PVVT.Cam
 
         private void ToggleMouseOrbit()
         {
-            if (CurrentMode == CameraViewMode.CabinFirstPerson || CurrentMode == CameraViewMode.HoodTactical)
-            {
-                // Automatically switch to 3rd person chase so mouse orbit works immediately
-                CurrentMode = CameraViewMode.ChaseThirdPerson;
-                _cam.fieldOfView = 60f;
-                MouseOrbitActive = true;
-            }
-            else
-            {
-                MouseOrbitActive = !MouseOrbitActive;
-            }
+            MouseOrbitActive = !MouseOrbitActive;
 
             if (MouseOrbitActive)
             {
-                _orbitYaw = _build.Root.transform.eulerAngles.y;
-                _orbitPitch = 18f;
-                _orbitDistance = 8.5f;
+                if (CurrentMode == CameraViewMode.CabinFirstPerson || CurrentMode == CameraViewMode.HoodTactical)
+                {
+                    _firstPersonYaw = 0f;
+                    _firstPersonPitch = 4f;
+                }
+                else
+                {
+                    _orbitYaw = _build.Root.transform.eulerAngles.y;
+                    _orbitPitch = 18f;
+                    _orbitDistance = 8.5f;
+                }
+            }
+            else
+            {
+                _cam.fieldOfView = CurrentMode == CameraViewMode.CabinFirstPerson ? 68f : 60f;
             }
 
-            NotificationRequested?.Invoke(MouseOrbitActive
-                ? "CÁMARA LIBRE CON MOUSE: ACTIVADA (Mueve mouse + Rueda zoom)"
-                : "CÁMARA LIBRE CON MOUSE: DESACTIVADA");
+            string msg;
+            if (!MouseOrbitActive)
+            {
+                msg = "CÁMARA LIBRE CON MOUSE: DESACTIVADA";
+            }
+            else if (CurrentMode == CameraViewMode.CabinFirstPerson || CurrentMode == CameraViewMode.HoodTactical)
+            {
+                msg = "CÁMARA LIBRE EN CABINA: ACTIVADA (Mueve mouse para mirar tablero/retrovisores + Rueda zoom)";
+            }
+            else
+            {
+                msg = "CÁMARA LIBRE CON MOUSE: ACTIVADA (Mueve mouse + Rueda zoom)";
+            }
+
+            NotificationRequested?.Invoke(msg);
         }
 
         private Transform GetCurrentAnchor()
@@ -186,7 +202,22 @@ namespace PVVT.Cam
                     vib = new Vector3(Mathf.Sin(Time.time * 43f) * amp, Mathf.Cos(Time.time * 57f) * amp, 0f);
                 }
                 transform.position = anchor.position + anchor.TransformDirection(vib);
-                transform.rotation = anchor.rotation;
+
+                if (MouseOrbitActive)
+                {
+                    if (_input != null)
+                    {
+                        _firstPersonYaw = Mathf.Clamp(_firstPersonYaw + _input.MouseDelta.x * 0.22f, -115f, 115f);
+                        _firstPersonPitch = Mathf.Clamp(_firstPersonPitch - _input.MouseDelta.y * 0.18f, -40f, 55f);
+                        _cam.fieldOfView = Mathf.Clamp(_cam.fieldOfView - _input.MouseScrollY * 0.04f, 40f, 85f);
+                    }
+                    Quaternion lookOffset = Quaternion.Euler(_firstPersonPitch, _firstPersonYaw, 0f);
+                    transform.rotation = _build.Root.transform.rotation * lookOffset;
+                }
+                else
+                {
+                    transform.rotation = anchor.rotation;
+                }
             }
             else
             {

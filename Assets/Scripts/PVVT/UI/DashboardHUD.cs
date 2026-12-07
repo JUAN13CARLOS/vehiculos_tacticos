@@ -177,7 +177,7 @@ namespace PVVT.UI
                 "[A/D] o [←/→] : Dirección hidráulica\n" +
                 "[Shift/Q] | [Ctrl/Z] : Subir / Bajar marcha\n" +
                 "[1] / [2] : Direccional Izquierda / Derecha\n" +
-                "[F] : Faros  |  [P] : Plumillas  |  [K] : Lluvia\n" +
+                "[F] : Faros  |  [L] : Luz Cabina  |  [P] : Plumillas  |  [K] : Lluvia\n" +
                 "[Espacio] : Freno Mano  |  [H] : Falla  |  [R] : Reparar\n" +
                 "[C] : Cambiar Vista (5 ángulos)  |  [M] : Órbita Mouse\n" +
                 "[Tab] : Ficha de Evaluación";

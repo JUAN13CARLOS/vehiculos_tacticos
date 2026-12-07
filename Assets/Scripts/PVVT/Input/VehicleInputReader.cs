@@ -25,6 +25,7 @@ namespace PVVT.Input
         public event Action LeftSignalToggleRequested;
         public event Action RightSignalToggleRequested;
         public event Action HeadlightsToggleRequested;
+        public event Action CabinLightToggleRequested;
         public event Action WipersToggleRequested;
         public event Action WeatherToggleRequested;
         public event Action ParkingBrakeToggleRequested;
@@ -67,6 +68,7 @@ namespace PVVT.Input
             if (kb.digit1Key.wasPressedThisFrame) LeftSignalToggleRequested?.Invoke();
             if (kb.digit2Key.wasPressedThisFrame) RightSignalToggleRequested?.Invoke();
             if (kb.fKey.wasPressedThisFrame) HeadlightsToggleRequested?.Invoke();
+            if (kb.lKey.wasPressedThisFrame) CabinLightToggleRequested?.Invoke();
             if (kb.pKey.wasPressedThisFrame) WipersToggleRequested?.Invoke();
             if (kb.kKey.wasPressedThisFrame) WeatherToggleRequested?.Invoke();
             if (kb.spaceKey.wasPressedThisFrame) ParkingBrakeToggleRequested?.Invoke();

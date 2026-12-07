@@ -55,6 +55,7 @@ namespace PVVT.Vehicle
         public bool RightSignalActive { get; private set; }
         public bool BlinkPhaseOn { get; private set; }
         public bool HeadlightsOn { get; private set; }
+        public bool CabinLightOn { get; private set; }
         public bool WipersOn { get; private set; }
         public bool RainAndDuskOn { get; private set; }
         public float WiperSwipePhase { get; private set; }
@@ -130,6 +131,7 @@ namespace PVVT.Vehicle
             _input.LeftSignalToggleRequested += ToggleLeftSignal;
             _input.RightSignalToggleRequested += ToggleRightSignal;
             _input.HeadlightsToggleRequested += ToggleHeadlights;
+            _input.CabinLightToggleRequested += ToggleCabinLight;
             _input.WipersToggleRequested += ToggleWipers;
             _input.WeatherToggleRequested += ToggleWeather;
             _input.ParkingBrakeToggleRequested += ToggleParkingBrake;
@@ -153,6 +155,7 @@ namespace PVVT.Vehicle
             _input.LeftSignalToggleRequested -= ToggleLeftSignal;
             _input.RightSignalToggleRequested -= ToggleRightSignal;
             _input.HeadlightsToggleRequested -= ToggleHeadlights;
+            _input.CabinLightToggleRequested -= ToggleCabinLight;
             _input.WipersToggleRequested -= ToggleWipers;
             _input.WeatherToggleRequested -= ToggleWeather;
             _input.ParkingBrakeToggleRequested -= ToggleParkingBrake;
@@ -231,6 +234,12 @@ namespace PVVT.Vehicle
             if (State == EngineState.Off) return;
             HeadlightsOn = !HeadlightsOn;
             StatusNotification?.Invoke(HeadlightsOn ? "FAROS FRONTALES: ENCENDIDOS" : "FAROS FRONTALES: APAGADOS");
+        }
+
+        public void ToggleCabinLight()
+        {
+            CabinLightOn = !CabinLightOn;
+            StatusNotification?.Invoke(CabinLightOn ? "LUZ DE CABINA: ENCENDIDA" : "LUZ DE CABINA: APAGADA");
         }
 
         public void ToggleWipers()
@@ -602,6 +611,11 @@ namespace PVVT.Vehicle
                 foreach (var r in _build.HeadlightLenses)
                     SetLensEmission(r, HeadlightsOn, new Color(2.4f, 2.3f, 1.9f));
 
+            if (_build.CabinDomeLight != null)
+                _build.CabinDomeLight.enabled = CabinLightOn;
+            if (_build.CabinDomeLens != null)
+                SetLensEmission(_build.CabinDomeLens, CabinLightOn, new Color(1.8f, 1.65f, 1.25f));
+
             bool braking = _input != null && _input.Brake > 0.05f && State != EngineState.Off;
             if (_build.BrakeLightSource != null) _build.BrakeLightSource.enabled = braking;
             if (_build.BrakeLenses != null)
@@ -713,6 +727,75 @@ namespace PVVT.Vehicle
                 _build.GearShifterPivot.localRotation = Quaternion.Slerp(
                     _build.GearShifterPivot.localRotation, targetShift, Time.deltaTime * 14f);
             }
+
+            if (_build.IgnitionKeyPivot != null)
+            {
+                float keyAngle = State == EngineState.Cranking ? 65f : (State == EngineState.Running ? 35f : 0f);
+                Quaternion targetKey = Quaternion.Euler(keyAngle, 0f, 0f);
+                _build.IgnitionKeyPivot.localRotation = Quaternion.Slerp(
+                    _build.IgnitionKeyPivot.localRotation, targetKey, Time.deltaTime * 16f);
+            }
+
+            if (_build.ParkingBrakePivot != null)
+            {
+                float pbAngle = ParkingBrakeOn ? -30f : 0f;
+                Quaternion targetPb = Quaternion.Euler(pbAngle, 0f, 0f);
+                _build.ParkingBrakePivot.localRotation = Quaternion.Slerp(
+                    _build.ParkingBrakePivot.localRotation, targetPb, Time.deltaTime * 12f);
+            }
+
+            if (_build.TurnSignalStalkPivot != null)
+            {
+                float stalkZ = LeftSignalActive ? 14f : (RightSignalActive ? -14f : 0f);
+                Quaternion targetStalk = Quaternion.Euler(0f, 0f, stalkZ);
+                _build.TurnSignalStalkPivot.localRotation = Quaternion.Slerp(
+                    _build.TurnSignalStalkPivot.localRotation, targetStalk, Time.deltaTime * 15f);
+            }
+
+            if (_input != null)
+            {
+                if (_build.BrakePedalPivot != null)
+                {
+                    Quaternion targetBrake = Quaternion.Euler(_input.Brake * 16f, 0f, 0f);
+                    _build.BrakePedalPivot.localRotation = Quaternion.Slerp(
+                        _build.BrakePedalPivot.localRotation, targetBrake, Time.deltaTime * 18f);
+                }
+                if (_build.AccelPedalPivot != null)
+                {
+                    Quaternion targetAccel = Quaternion.Euler(_input.Throttle * 18f, 0f, 0f);
+                    _build.AccelPedalPivot.localRotation = Quaternion.Slerp(
+                        _build.AccelPedalPivot.localRotation, targetAccel, Time.deltaTime * 18f);
+                }
+            }
+
+            // 3D Analog Gauge Needles (240-deg sweep: +120 deg at 0% to -120 deg at 100%)
+            bool powered = State != EngineState.Off;
+            float tachNorm = powered ? Mathf.Clamp01(EngineRpm / PVVTConfig.TachometerMaxRpm) : 0f;
+            float speedNorm = powered ? Mathf.Clamp01(SpeedKmh / 120f) : 0f;
+            float fuelNorm = powered ? Mathf.Clamp01(FuelPercent / 100f) : 0f;
+            float tempNorm = powered ? Mathf.Clamp01((CoolantTempC - 20f) / 100f) : 0f;
+
+            SetNeedleAngle(_build.TachNeedlePivot, tachNorm);
+            SetNeedleAngle(_build.SpeedNeedlePivot, speedNorm);
+            SetNeedleAngle(_build.FuelNeedlePivot, fuelNorm);
+            SetNeedleAngle(_build.TempNeedlePivot, tempNorm);
+
+            // 3D Cluster Warning / Status LEDs
+            SetLensEmission(_build.LedLeftTurn, LeftSignalActive && BlinkPhaseOn, new Color(0.2f, 2.2f, 0.3f));
+            SetLensEmission(_build.LedRightTurn, RightSignalActive && BlinkPhaseOn, new Color(0.2f, 2.2f, 0.3f));
+            SetLensEmission(_build.LedBattery, State == EngineState.Off || BatteryVolts < 23.5f, new Color(2.2f, 0.45f, 0.1f));
+            SetLensEmission(_build.LedOil, State == EngineState.Off || OilPressureBar < 1.2f, new Color(2.4f, 0.15f, 0.1f));
+            SetLensEmission(_build.LedParkingBrake, ParkingBrakeOn, new Color(2.4f, 0.15f, 0.15f));
+            SetLensEmission(_build.LedHeadlights, HeadlightsOn, new Color(0.2f, 1.1f, 2.5f));
+            SetLensEmission(_build.LedFault, ActiveFault != FaultType.None && FaultFlashOn, new Color(2.8f, 0.1f, 0.1f));
+        }
+
+        private static void SetNeedleAngle(Transform needlePivot, float normalized01)
+        {
+            if (needlePivot == null) return;
+            float targetZ = Mathf.Lerp(120f, -120f, Mathf.Clamp01(normalized01));
+            Quaternion target = Quaternion.Euler(0f, 0f, targetZ);
+            needlePivot.localRotation = Quaternion.Slerp(needlePivot.localRotation, target, Time.deltaTime * 12f);
         }
 
         private void SyncWheelVisuals()

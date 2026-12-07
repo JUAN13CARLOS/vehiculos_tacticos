@@ -24,6 +24,24 @@ namespace PVVT.Vehicle
             public Vector3[] SuspensionTopMountsLocal;
             public Transform SteeringWheelPivot;
             public Transform GearShifterPivot;
+            public Transform IgnitionKeyPivot;
+            public Transform ParkingBrakePivot;
+            public Transform TurnSignalStalkPivot;
+            public Transform BrakePedalPivot;
+            public Transform AccelPedalPivot;
+
+            // 3D Instrument Cluster Needles & Warning LEDs
+            public Transform TachNeedlePivot;
+            public Transform SpeedNeedlePivot;
+            public Transform FuelNeedlePivot;
+            public Transform TempNeedlePivot;
+            public MeshRenderer LedLeftTurn;
+            public MeshRenderer LedRightTurn;
+            public MeshRenderer LedBattery;
+            public MeshRenderer LedOil;
+            public MeshRenderer LedParkingBrake;
+            public MeshRenderer LedHeadlights;
+            public MeshRenderer LedFault;
 
             // 5 Camera Anchors
             public Transform DriverCameraAnchor;
@@ -41,6 +59,8 @@ namespace PVVT.Vehicle
             public MeshRenderer[] ReverseLenses;
             public MeshRenderer[] LeftSignalLenses;
             public MeshRenderer[] RightSignalLenses;
+            public Light CabinDomeLight;
+            public MeshRenderer CabinDomeLens;
 
             // Wipers & Particles
             public Transform WiperLeftPivot;
@@ -94,7 +114,7 @@ namespace PVVT.Vehicle
             Material rimMat = ProceduralPBRTextures.CreatePbrMaterial(
                 "RimPBR", new Color(0.26f, 0.29f, 0.21f), new Color(0.18f, 0.20f, 0.15f),
                 0.78f, 0.62f, 0.4f, 64, 4f);
-            Material cabinMat = EnvironmentBuilder.CreateUrpLitMaterial("CabinInteriorMat", new Color(0.10f, 0.11f, 0.12f), 0.28f, 0.35f);
+            Material cabinMat = EnvironmentBuilder.CreateUrpLitMaterial("CabinInteriorMat", new Color(0.18f, 0.19f, 0.21f), 0.25f, 0.35f);
             Material glassMat = CreateTransparentGlassMaterial();
             Material mirrorMat = EnvironmentBuilder.CreateUrpLitMaterial("MirrorChromeMat", new Color(0.82f, 0.86f, 0.88f), 0.98f, 0.96f);
 
@@ -103,10 +123,26 @@ namespace PVVT.Vehicle
             CreateVisualBox("LowerBelly", root.transform,
                 new Vector3(0f, 0.02f, 0f), new Vector3(1.55f, 0.38f, 5.75f), darkArmorMat, true);
 
-            // Main armored hull
-            CreateVisualBox("HullBody", root.transform,
-                new Vector3(0f, 0.52f, -0.05f),
-                new Vector3(PVVTConfig.ChassisWidth - 0.32f, 0.92f, PVVTConfig.ChassisLength - 0.2f),
+            // Main armored hull (split around cabin cavity so interior floor & pedals are never buried)
+            CreateVisualBox("HullRearSection", root.transform,
+                new Vector3(0f, 0.52f, -1.46f),
+                new Vector3(PVVTConfig.ChassisWidth - 0.32f, 0.92f, 2.96f),
+                armorMat, true);
+            CreateVisualBox("HullFrontSection", root.transform,
+                new Vector3(0f, 0.52f, 2.26f),
+                new Vector3(PVVTConfig.ChassisWidth - 0.32f, 0.92f, 1.44f),
+                armorMat, true);
+            CreateVisualBox("CabinFloor", root.transform,
+                new Vector3(0f, 0.44f, 0.78f),
+                new Vector3(2.12f, 0.16f, 1.52f),
+                darkArmorMat, true);
+            CreateVisualBox("CabinSideSill_L", root.transform,
+                new Vector3(-1.03f, 0.76f, 0.78f),
+                new Vector3(0.16f, 0.48f, 1.52f),
+                armorMat, true);
+            CreateVisualBox("CabinSideSill_R", root.transform,
+                new Vector3(1.03f, 0.76f, 0.78f),
+                new Vector3(0.16f, 0.48f, 1.52f),
                 armorMat, true);
 
             // Sloped upper glacis & nose cone
@@ -142,10 +178,10 @@ namespace PVVT.Vehicle
             CreateVisualBox("SideSkirt_L", root.transform, new Vector3(-1.32f, 0.38f, -0.05f), new Vector3(0.08f, 0.34f, 5.60f), darkArmorMat, false);
             CreateVisualBox("SideSkirt_R", root.transform, new Vector3(1.32f, 0.38f, -0.05f), new Vector3(0.08f, 0.34f, 5.60f), darkArmorMat, false);
 
-            // Rear troop/engine compartment & rear ramp door
+            // Rear troop/engine compartment & rear ramp door (kept cleanly behind CabinRearBulkhead at Z=0.04)
             CreateVisualBox("RearDeck", root.transform,
-                new Vector3(0f, 1.24f, -1.25f),
-                new Vector3(PVVTConfig.ChassisWidth - 0.38f, 0.64f, 3.35f),
+                new Vector3(0f, 1.24f, -1.46f),
+                new Vector3(PVVTConfig.ChassisWidth - 0.38f, 0.64f, 2.94f),
                 armorMat, true);
             CreateVisualBox("RearRampDoor", root.transform,
                 new Vector3(0f, 0.85f, -2.98f),
@@ -204,7 +240,8 @@ namespace PVVT.Vehicle
             for (int side = -1; side <= 1; side += 2)
             {
                 CreateVisualBox($"MirrorArm_{side}", cabin.transform, new Vector3(side * 1.18f, 1.36f, 1.42f), new Vector3(0.28f, 0.04f, 0.04f), darkArmorMat, false);
-                CreateVisualBox($"MirrorHousing_{side}", cabin.transform, new Vector3(side * 1.32f, 1.32f, 1.40f), new Vector3(0.06f, 0.26f, 0.14f), darkArmorMat, false);
+                var housing = CreateVisualBox($"MirrorHousing_{side}", cabin.transform, new Vector3(side * 1.32f, 1.32f, 1.40f), new Vector3(0.16f, 0.26f, 0.06f), darkArmorMat, false);
+                housing.transform.localRotation = Quaternion.Euler(0f, side * 18f, 0f);
 
                 var mirrorRt = new RenderTexture(192, 256, 16);
                 var mirrorCamGo = new GameObject($"MirrorCam_{side}");
@@ -230,10 +267,10 @@ namespace PVVT.Vehicle
 
                 var glass = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 glass.name = $"MirrorGlass_{side}";
-                glass.transform.SetParent(cabin.transform, false);
-                glass.transform.localPosition = new Vector3(side * 1.32f, 1.32f, 1.325f);
-                glass.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-                glass.transform.localScale = new Vector3(0.12f, 0.22f, 1f);
+                glass.transform.SetParent(housing.transform, false);
+                glass.transform.localPosition = new Vector3(0f, 0f, -0.55f);
+                glass.transform.localRotation = Quaternion.identity;
+                glass.transform.localScale = new Vector3(0.75f, 0.85f, 1f);
                 glass.GetComponent<MeshRenderer>().sharedMaterial = liveMirrorMat;
                 Object.Destroy(glass.GetComponent<Collider>());
             }
@@ -246,48 +283,262 @@ namespace PVVT.Vehicle
             var wiperLeftPivot = CreateWiper("WiperLeft", cabin.transform, new Vector3(-0.78f, 1.02f, 1.56f), darkArmorMat);
             var wiperRightPivot = CreateWiper("WiperRight", cabin.transform, new Vector3(0.10f, 1.02f, 1.56f), darkArmorMat);
 
-            // Physical dashboard cowl & center console + 3D Gear Shifter
-            CreateVisualBox("CabinDashboardCowl", cabin.transform,
-                new Vector3(0f, 0.96f, 1.32f), new Vector3(1.88f, 0.28f, 0.46f), cabinMat, false);
-            CreateVisualBox("CenterConsole", cabin.transform,
-                new Vector3(0.0f, 0.72f, 0.95f), new Vector3(0.32f, 0.34f, 0.85f), darkArmorMat, false);
+            // Cabin bulkheads, interior door trim, A-pillar grab handles & sun visors
+            CreateVisualBox("CabinRearBulkhead", cabin.transform,
+                new Vector3(0f, 1.08f, 0.04f), new Vector3(2.04f, 1.12f, 0.10f), cabinMat, false);
+            CreateVisualBox("CabinFirewall", cabin.transform,
+                new Vector3(0f, 0.78f, 1.53f), new Vector3(2.04f, 0.52f, 0.08f), darkArmorMat, false);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateVisualBox($"CabinDoorTrim_{side}", cabin.transform,
+                    new Vector3(side * 0.94f, 0.88f, 0.78f), new Vector3(0.04f, 0.44f, 1.24f), cabinMat, false);
+                CreateVisualBox($"CabinArmrest_{side}", cabin.transform,
+                    new Vector3(side * 0.89f, 0.88f, 0.74f), new Vector3(0.07f, 0.05f, 0.48f), darkArmorMat, false);
+                CreateVisualBox($"CabinDoorHandle_{side}", cabin.transform,
+                    new Vector3(side * 0.91f, 0.98f, 1.02f), new Vector3(0.03f, 0.035f, 0.12f), steelMat, false);
+                CreateVisualCylinder($"APillarGrabHandle_{side}", cabin.transform,
+                    new Vector3(side * 0.86f, 1.32f, 1.39f), Quaternion.Euler(-16f, 0f, 0f),
+                    new Vector3(0.022f, 0.15f, 0.022f), darkArmorMat);
+                CreateVisualBox($"SunVisor_{side}", cabin.transform,
+                    new Vector3(side * 0.46f, 1.61f, 1.34f), new Vector3(0.42f, 0.025f, 0.16f), cabinMat, false)
+                    .transform.localRotation = Quaternion.Euler(22f, 0f, 0f);
+            }
 
+            // Upper Central Interior Rearview Mirror (live RenderTexture rear camera!)
+            CreateVisualBox("InteriorMirrorStem", cabin.transform,
+                new Vector3(0f, 1.62f, 1.30f), new Vector3(0.025f, 0.08f, 0.025f), darkArmorMat, false);
+            var intMirrorHousing = CreateVisualBox("InteriorMirrorHousing", cabin.transform,
+                new Vector3(0f, 1.56f, 1.26f), new Vector3(0.24f, 0.068f, 0.028f), darkArmorMat, false);
+            intMirrorHousing.transform.localRotation = Quaternion.Euler(7f, -12f, 0f);
+
+            var intMirrorRt = new RenderTexture(256, 96, 16);
+            var intMirrorCamGo = new GameObject("InteriorRearMirrorCam");
+            intMirrorCamGo.transform.SetParent(root.transform, false);
+            intMirrorCamGo.transform.localPosition = new Vector3(0f, 1.88f, -2.85f);
+            intMirrorCamGo.transform.localRotation = Quaternion.Euler(4f, 180f, 0f);
+            var intMirrorCam = intMirrorCamGo.AddComponent<UnityEngine.Camera>();
+            intMirrorCam.fieldOfView = 72f;
+            intMirrorCam.nearClipPlane = 0.25f;
+            intMirrorCam.farClipPlane = 160f;
+            intMirrorCam.targetTexture = intMirrorRt;
+
+            Material intMirrorMat = mirrorMat;
+            if (unlitShader != null)
+            {
+                intMirrorMat = new Material(unlitShader) { name = "LiveInteriorMirrorMat" };
+                intMirrorMat.mainTexture = intMirrorRt;
+                if (intMirrorMat.HasProperty("_BaseMap")) intMirrorMat.SetTexture("_BaseMap", intMirrorRt);
+                intMirrorMat.mainTextureScale = new Vector2(-1f, 1f);
+                intMirrorMat.mainTextureOffset = new Vector2(1f, 0f);
+            }
+            var intMirrorGlass = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            intMirrorGlass.name = "InteriorMirrorGlass";
+            intMirrorGlass.transform.SetParent(intMirrorHousing.transform, false);
+            intMirrorGlass.transform.localPosition = new Vector3(0f, 0f, -0.55f);
+            intMirrorGlass.transform.localRotation = Quaternion.identity;
+            intMirrorGlass.transform.localScale = new Vector3(0.92f, 0.84f, 1f);
+            intMirrorGlass.GetComponent<MeshRenderer>().sharedMaterial = intMirrorMat;
+            Object.Destroy(intMirrorGlass.GetComponent<Collider>());
+
+            // Real 3D Dashboard (positioned cleanly forward at Z=1.22..1.50, clear of steering wheel)
+            CreateVisualBox("DashMainBody", cabin.transform,
+                new Vector3(0f, 0.95f, 1.36f), new Vector3(1.88f, 0.24f, 0.30f), cabinMat, false);
+            CreateVisualBox("DashTopPad", cabin.transform,
+                new Vector3(0f, 1.08f, 1.37f), new Vector3(1.86f, 0.04f, 0.28f), darkArmorMat, false);
+            CreateVisualBox("DashCenterStack", cabin.transform,
+                new Vector3(0.05f, 0.95f, 1.22f), new Vector3(0.48f, 0.22f, 0.08f), darkArmorMat, false);
+            CreateVisualBox("CenterConsole", cabin.transform,
+                new Vector3(0.0f, 0.68f, 0.85f), new Vector3(0.30f, 0.32f, 0.78f), darkArmorMat, false);
+
+            // Air Vents (Driver Left, Center, Passenger Right)
+            float[] ventXs = { -0.78f, -0.14f, 0.28f, 0.78f };
+            for (int v = 0; v < ventXs.Length; v++)
+            {
+                CreateVisualBox($"AirVent_{v}", cabin.transform,
+                    new Vector3(ventXs[v], 1.01f, 1.205f), new Vector3(0.11f, 0.055f, 0.02f), steelMat, false);
+            }
+
+            // 3D Instrument Cluster behind steering wheel (real dial textures, bezels, 3D needles & LEDs)
+            Material mfdScreenMat = CreateTacticalMfdMaterial();
+            Material seatMat = EnvironmentBuilder.CreateUrpLitMaterial("SeatFabricMat", new Color(0.16f, 0.17f, 0.15f), 0.05f, 0.2f);
+            Material needleMat = EnvironmentBuilder.CreateUrpLitMaterial("GaugeNeedleMat", new Color(0.98f, 0.32f, 0.12f), 0.1f, 0.6f);
+            needleMat.EnableKeyword("_EMISSION");
+            needleMat.SetColor("_EmissionColor", new Color(0.95f, 0.25f, 0.08f));
+
+            var clusterRoot = new GameObject("InstrumentCluster3D").transform;
+            clusterRoot.SetParent(cabin.transform, false);
+            clusterRoot.localPosition = new Vector3(-0.46f, 1.15f, 1.26f);
+            clusterRoot.localRotation = Quaternion.Euler(10f, 0f, 0f);
+
+            // Anti-glare binnacle hood & backplate
+            CreateVisualBox("ClusterBackplate", clusterRoot, new Vector3(0f, 0f, 0.025f), new Vector3(0.46f, 0.16f, 0.03f), darkArmorMat, false);
+            CreateVisualBox("ClusterHoodTop", clusterRoot, new Vector3(0f, 0.085f, -0.02f), new Vector3(0.48f, 0.02f, 0.11f), darkArmorMat, false);
+            CreateVisualBox("ClusterHoodLeft", clusterRoot, new Vector3(-0.23f, 0.01f, -0.01f), new Vector3(0.02f, 0.15f, 0.09f), darkArmorMat, false);
+            CreateVisualBox("ClusterHoodRight", clusterRoot, new Vector3(0.23f, 0.01f, -0.01f), new Vector3(0.02f, 0.15f, 0.09f), darkArmorMat, false);
+
+            Transform tachNeedle = Create3DGauge("Tachometer3D", clusterRoot, new Vector3(-0.145f, 0.015f, 0.008f), 0.105f, 8, true, steelMat, needleMat);
+            Transform speedNeedle = Create3DGauge("Speedometer3D", clusterRoot, new Vector3(-0.015f, 0.015f, 0.008f), 0.105f, 6, false, steelMat, needleMat);
+            Transform fuelNeedle = Create3DGauge("FuelGauge3D", clusterRoot, new Vector3(0.105f, 0.020f, 0.008f), 0.070f, 4, false, steelMat, needleMat);
+            Transform tempNeedle = Create3DGauge("TempGauge3D", clusterRoot, new Vector3(0.185f, 0.020f, 0.008f), 0.070f, 4, true, steelMat, needleMat);
+
+            // 7 Warning / Status 3D LEDs below the dials
+            MeshRenderer ledLeftTurn = CreateClusterLed("Led_LeftTurn", clusterRoot, new Vector3(-0.18f, -0.055f, 0.007f), new Color(0.06f, 0.25f, 0.08f));
+            MeshRenderer ledBattery = CreateClusterLed("Led_Battery", clusterRoot, new Vector3(-0.12f, -0.055f, 0.007f), new Color(0.28f, 0.06f, 0.04f));
+            MeshRenderer ledOil = CreateClusterLed("Led_Oil", clusterRoot, new Vector3(-0.06f, -0.055f, 0.007f), new Color(0.28f, 0.04f, 0.04f));
+            MeshRenderer ledParking = CreateClusterLed("Led_Parking", clusterRoot, new Vector3(0.00f, -0.055f, 0.007f), new Color(0.28f, 0.05f, 0.05f));
+            MeshRenderer ledLights = CreateClusterLed("Led_Headlights", clusterRoot, new Vector3(0.06f, -0.055f, 0.007f), new Color(0.05f, 0.16f, 0.30f));
+            MeshRenderer ledFault = CreateClusterLed("Led_Fault", clusterRoot, new Vector3(0.12f, -0.055f, 0.007f), new Color(0.32f, 0.04f, 0.04f));
+            MeshRenderer ledRightTurn = CreateClusterLed("Led_RightTurn", clusterRoot, new Vector3(0.18f, -0.055f, 0.007f), new Color(0.06f, 0.25f, 0.08f));
+
+            // Tactical MFD screen (with bezel & physical buttons) & Radio/Switch Bank on center-right dashboard
+            var mfdGroup = new GameObject("TacticalMfdUnit").transform;
+            mfdGroup.SetParent(cabin.transform, false);
+            mfdGroup.localPosition = new Vector3(0.06f, 1.07f, 1.22f);
+            mfdGroup.localRotation = Quaternion.Euler(10f, -10f, 0f);
+            CreateVisualBox("TacticalMfdBezel", mfdGroup, Vector3.zero, new Vector3(0.32f, 0.18f, 0.045f), darkArmorMat, false);
+            CreateVisualBox("TacticalMfdScreen", mfdGroup, new Vector3(0f, 0.01f, -0.024f), new Vector3(0.27f, 0.13f, 0.006f), mfdScreenMat, false);
+            for (int b = 0; b < 5; b++)
+            {
+                CreateVisualBox($"MfdButton_{b}", mfdGroup, new Vector3(-0.10f + b * 0.05f, -0.072f, -0.025f),
+                    new Vector3(0.024f, 0.014f, 0.01f), steelMat, false);
+            }
+
+            var radioGroup = new GameObject("RadioSwitchBank").transform;
+            radioGroup.SetParent(cabin.transform, false);
+            radioGroup.localPosition = new Vector3(0.46f, 1.01f, 1.21f);
+            radioGroup.localRotation = Quaternion.Euler(6f, -6f, 0f);
+            CreateVisualBox("RadioFaceplate", radioGroup, Vector3.zero, new Vector3(0.28f, 0.13f, 0.05f), darkArmorMat, false);
+            CreateVisualBox("RadioFreqDisplay", radioGroup, new Vector3(-0.04f, 0.03f, -0.026f), new Vector3(0.14f, 0.035f, 0.006f), mfdScreenMat, false);
+            for (int k = 0; k < 3; k++)
+            {
+                CreateVisualCylinder($"RadioKnob_{k}", radioGroup, new Vector3(0.06f + k * 0.032f, 0.025f, -0.030f),
+                    Quaternion.Euler(90f, 0f, 0f), new Vector3(0.022f, 0.012f, 0.022f), steelMat);
+            }
+            for (int sw = 0; sw < 4; sw++)
+            {
+                CreateVisualBox($"ToggleSwitch_{sw}", radioGroup, new Vector3(-0.09f + sw * 0.055f, -0.03f, -0.032f),
+                    new Vector3(0.012f, 0.024f, 0.018f), steelMat, false);
+            }
+
+            // Passenger Glovebox & Grab Handle
+            CreateVisualBox("GloveboxDoor", cabin.transform,
+                new Vector3(0.60f, 0.90f, 1.205f), new Vector3(0.42f, 0.13f, 0.025f), darkArmorMat, false);
+            CreateVisualCylinder("PassengerGrabHandle", cabin.transform,
+                new Vector3(0.66f, 1.03f, 1.15f), Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(0.026f, 0.20f, 0.026f), steelMat);
+
+            // Ergonomic Driver & Co-driver Seats mounted cleanly on CabinFloor (Y=0.52) and clear of CabinRearBulkhead (Z=0.09)
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float sx = s * 0.46f;
+                CreateVisualBox($"SeatPedestal_{s}", cabin.transform, new Vector3(sx, 0.60f, 0.52f), new Vector3(0.36f, 0.16f, 0.40f), darkArmorMat, false);
+                CreateVisualBox($"SeatCushion_{s}", cabin.transform, new Vector3(sx, 0.72f, 0.54f), new Vector3(0.46f, 0.10f, 0.46f), seatMat, false);
+                CreateVisualBox($"SeatBolsterL_{s}", cabin.transform, new Vector3(sx - 0.21f, 0.76f, 0.54f), new Vector3(0.06f, 0.08f, 0.44f), darkArmorMat, false);
+                CreateVisualBox($"SeatBolsterR_{s}", cabin.transform, new Vector3(sx + 0.21f, 0.76f, 0.54f), new Vector3(0.06f, 0.08f, 0.44f), darkArmorMat, false);
+                CreateVisualBox($"SeatBack_{s}", cabin.transform, new Vector3(sx, 1.04f, 0.32f), new Vector3(0.44f, 0.56f, 0.10f), seatMat, false)
+                    .transform.localRotation = Quaternion.Euler(-10f, 0f, 0f);
+                CreateVisualBox($"SeatHeadrest_{s}", cabin.transform, new Vector3(sx, 1.38f, 0.27f), new Vector3(0.24f, 0.17f, 0.09f), darkArmorMat, false);
+            }
+
+            // Footrest + Animated Brake & Accelerator Pedals on CabinFloor (Y=0.52)
+            CreateVisualBox("DeadPedal_Footrest", cabin.transform, new Vector3(-0.66f, 0.57f, 1.36f), new Vector3(0.09f, 0.03f, 0.18f), darkArmorMat, false)
+                .transform.localRotation = Quaternion.Euler(-34f, 0f, 0f);
+
+            var brakePedalPivot = new GameObject("BrakePedalPivot").transform;
+            brakePedalPivot.SetParent(cabin.transform, false);
+            brakePedalPivot.localPosition = new Vector3(-0.49f, 0.72f, 1.42f);
+            CreateVisualBox("BrakePedalArm", brakePedalPivot, new Vector3(0f, -0.08f, -0.04f), new Vector3(0.025f, 0.16f, 0.025f), steelMat, false)
+                .transform.localRotation = Quaternion.Euler(22f, 0f, 0f);
+            CreateVisualBox("BrakePedalPad", brakePedalPivot, new Vector3(0f, -0.15f, -0.07f), new Vector3(0.11f, 0.07f, 0.025f), darkArmorMat, false)
+                .transform.localRotation = Quaternion.Euler(26f, 0f, 0f);
+
+            var accelPedalPivot = new GameObject("AccelPedalPivot").transform;
+            accelPedalPivot.SetParent(cabin.transform, false);
+            accelPedalPivot.localPosition = new Vector3(-0.33f, 0.54f, 1.34f);
+            CreateVisualBox("AccelPedalPad", accelPedalPivot, new Vector3(0f, 0.05f, 0.03f), new Vector3(0.065f, 0.14f, 0.022f), steelMat, false)
+                .transform.localRotation = Quaternion.Euler(32f, 0f, 0f);
+
+            // Interior Cabin Dome Light (toggled with [L])
+            CreateVisualBox("CabinDomeHousing", cabin.transform,
+                new Vector3(-0.10f, 1.64f, 0.88f), new Vector3(0.18f, 0.03f, 0.12f), darkArmorMat, false);
+            var domeLensGo = CreateVisualBox("CabinDomeLens", cabin.transform,
+                new Vector3(-0.10f, 1.62f, 0.88f), new Vector3(0.14f, 0.015f, 0.09f),
+                EnvironmentBuilder.CreateUrpLitMaterial("CabinDomeLensMat", new Color(0.85f, 0.82f, 0.72f), 0.1f, 0.8f), false);
+            var cabinDomeLensRenderer = domeLensGo.GetComponent<MeshRenderer>();
+
+            var domeLightGo = new GameObject("CabinDomeLight");
+            domeLightGo.transform.SetParent(cabin.transform, false);
+            domeLightGo.transform.localPosition = new Vector3(-0.10f, 1.56f, 0.88f);
+            var cabinDomeLight = domeLightGo.AddComponent<Light>();
+            cabinDomeLight.type = LightType.Point;
+            cabinDomeLight.color = new Color(1.0f, 0.94f, 0.80f);
+            cabinDomeLight.intensity = 2.8f;
+            cabinDomeLight.range = 3.6f;
+            cabinDomeLight.shadows = LightShadows.None;
+            cabinDomeLight.enabled = false;
+
+            // Center Console Gear Shifter & Parking Brake Lever
+            CreateVisualBox("GearShiftGatePlate", cabin.transform, new Vector3(-0.02f, 0.845f, 0.90f), new Vector3(0.14f, 0.015f, 0.20f), steelMat, false);
+            CreateVisualBox("GearShifterBoot", cabin.transform, new Vector3(-0.02f, 0.87f, 0.90f), new Vector3(0.09f, 0.05f, 0.09f), tireMat, false);
             var shifterPivot = new GameObject("GearShifterPivot").transform;
             shifterPivot.SetParent(cabin.transform, false);
-            shifterPivot.localPosition = new Vector3(0.02f, 0.88f, 0.92f);
-            CreateVisualCylinder("ShifterRod", shifterPivot, new Vector3(0f, 0.12f, 0f), Quaternion.identity, new Vector3(0.025f, 0.12f, 0.025f), steelMat);
-            CreateVisualBox("ShifterKnob", shifterPivot, new Vector3(0f, 0.25f, 0f), new Vector3(0.055f, 0.055f, 0.065f), darkArmorMat, false);
+            shifterPivot.localPosition = new Vector3(-0.02f, 0.86f, 0.90f);
+            CreateVisualCylinder("ShifterRod", shifterPivot, new Vector3(0f, 0.11f, 0f), Quaternion.identity, new Vector3(0.022f, 0.11f, 0.022f), steelMat);
+            CreateVisualBox("ShifterKnob", shifterPivot, new Vector3(0f, 0.23f, 0f), new Vector3(0.055f, 0.055f, 0.065f), darkArmorMat, false);
 
-            // 3D Steering wheel assembly
+            var parkingBrakePivot = new GameObject("ParkingBrakePivot").transform;
+            parkingBrakePivot.SetParent(cabin.transform, false);
+            parkingBrakePivot.localPosition = new Vector3(0.08f, 0.85f, 0.68f);
+            CreateVisualBox("ParkingBrakeArm", parkingBrakePivot, new Vector3(0f, 0.01f, 0.10f), new Vector3(0.022f, 0.022f, 0.20f), steelMat, false);
+            CreateVisualBox("ParkingBrakeGrip", parkingBrakePivot, new Vector3(0f, 0.015f, 0.19f), new Vector3(0.036f, 0.036f, 0.09f), darkArmorMat, false);
+
+            // 3D Steering Column (shaft pointing forward into firewall, separated from InstrumentCluster3D!) + Ignition Key + Turn Stalk
             var steeringColumn = new GameObject("SteeringColumn");
             steeringColumn.transform.SetParent(cabin.transform, false);
-            steeringColumn.transform.localPosition = new Vector3(-0.45f, 1.03f, 1.06f);
-            steeringColumn.transform.localRotation = Quaternion.Euler(28f, 0f, 0f);
+            steeringColumn.transform.localPosition = new Vector3(-0.46f, 0.97f, 0.95f);
+            steeringColumn.transform.localRotation = Quaternion.Euler(24f, 0f, 0f);
 
             CreateVisualCylinder("ColumnShaft", steeringColumn.transform,
-                new Vector3(0f, 0f, -0.14f), Quaternion.Euler(90f, 0f, 0f),
-                new Vector3(0.06f, 0.16f, 0.06f), darkArmorMat);
+                new Vector3(0f, 0f, 0.16f), Quaternion.Euler(90f, 0f, 0f),
+                new Vector3(0.055f, 0.16f, 0.055f), darkArmorMat);
+            CreateVisualBox("ColumnShroud", steeringColumn.transform,
+                new Vector3(0f, 0f, 0.075f), new Vector3(0.11f, 0.10f, 0.11f), cabinMat, false);
+
+            var turnStalkPivot = new GameObject("TurnSignalStalkPivot").transform;
+            turnStalkPivot.SetParent(steeringColumn.transform, false);
+            turnStalkPivot.localPosition = new Vector3(-0.055f, 0.015f, 0.055f);
+            CreateVisualBox("TurnStalkArm", turnStalkPivot, new Vector3(-0.06f, 0f, 0f), new Vector3(0.12f, 0.014f, 0.014f), darkArmorMat, false);
+
+            // Physical Ignition Cylinder & Rotating Key (right side of steering column)
+            CreateVisualCylinder("IgnitionCylinder", steeringColumn.transform,
+                new Vector3(0.068f, -0.01f, 0.065f), Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(0.032f, 0.022f, 0.032f), steelMat);
+            var ignitionKeyPivot = new GameObject("IgnitionKeyPivot").transform;
+            ignitionKeyPivot.SetParent(steeringColumn.transform, false);
+            ignitionKeyPivot.localPosition = new Vector3(0.092f, -0.01f, 0.065f);
+            CreateVisualBox("IgnitionKeyBlade", ignitionKeyPivot, new Vector3(0.012f, 0f, 0f), new Vector3(0.024f, 0.008f, 0.003f), steelMat, false);
+            CreateVisualBox("IgnitionKeyBow", ignitionKeyPivot, new Vector3(0.030f, 0f, 0f), new Vector3(0.022f, 0.026f, 0.009f), darkArmorMat, false);
 
             var steeringWheelPivot = new GameObject("SteeringWheelPivot").transform;
             steeringWheelPivot.SetParent(steeringColumn.transform, false);
 
             CreateVisualCylinder("SteeringHub", steeringWheelPivot,
                 Vector3.zero, Quaternion.Euler(90f, 0f, 0f),
-                new Vector3(0.11f, 0.03f, 0.11f), darkArmorMat);
-            CreateVisualBox("Spoke_Horiz", steeringWheelPivot, Vector3.zero, new Vector3(0.36f, 0.035f, 0.025f), darkArmorMat, false);
-            CreateVisualBox("Spoke_Down", steeringWheelPivot, new Vector3(0f, -0.09f, 0f), new Vector3(0.035f, 0.18f, 0.025f), darkArmorMat, false);
+                new Vector3(0.105f, 0.028f, 0.105f), darkArmorMat);
+            CreateVisualBox("Spoke_Horiz", steeringWheelPivot, Vector3.zero, new Vector3(0.33f, 0.032f, 0.022f), darkArmorMat, false);
+            CreateVisualBox("Spoke_Down", steeringWheelPivot, new Vector3(0f, -0.085f, 0f), new Vector3(0.032f, 0.17f, 0.022f), darkArmorMat, false);
 
             for (int i = 0; i < 16; i++)
             {
                 float angleRad = (i / 16f) * Mathf.PI * 2f;
-                Vector3 segPos = new Vector3(Mathf.Cos(angleRad), Mathf.Sin(angleRad), 0f) * 0.19f;
+                Vector3 segPos = new Vector3(Mathf.Cos(angleRad), Mathf.Sin(angleRad), 0f) * 0.175f;
                 var seg = CreateVisualBox($"RimSeg_{i}", steeringWheelPivot,
-                    segPos, new Vector3(0.085f, 0.032f, 0.032f), tireMat, false);
+                    segPos, new Vector3(0.078f, 0.028f, 0.028f), tireMat, false);
                 seg.transform.localRotation = Quaternion.Euler(0f, 0f, angleRad * Mathf.Rad2Deg + 90f);
             }
 
             // --- 5 CAMERA ANCHORS ---
-            var driverAnchor = CreateAnchor("DriverCameraAnchor", cabin.transform, new Vector3(-0.45f, 1.38f, 0.62f), Quaternion.Euler(4f, 0f, 0f));
+            var driverAnchor = CreateAnchor("DriverCameraAnchor", cabin.transform, new Vector3(-0.46f, 1.36f, 0.54f), Quaternion.Euler(6f, 0f, 0f));
             var hoodAnchor = CreateAnchor("HoodCameraAnchor", root.transform, new Vector3(0f, 1.35f, 2.25f), Quaternion.Euler(4f, 0f, 0f));
             var chaseAnchor = CreateAnchor("ChaseCameraAnchor", root.transform, new Vector3(0f, 3.2f, -8.2f), Quaternion.Euler(11f, 0f, 0f));
             var sideAnchor = CreateAnchor("SideWheelCameraAnchor", root.transform, new Vector3(4.9f, 1.35f, -0.8f), Quaternion.Euler(8f, -76f, 0f));
@@ -413,6 +664,22 @@ namespace PVVT.Vehicle
                 SuspensionTopMountsLocal = suspensionTopMounts,
                 SteeringWheelPivot = steeringWheelPivot,
                 GearShifterPivot = shifterPivot,
+                IgnitionKeyPivot = ignitionKeyPivot,
+                ParkingBrakePivot = parkingBrakePivot,
+                TurnSignalStalkPivot = turnStalkPivot,
+                BrakePedalPivot = brakePedalPivot,
+                AccelPedalPivot = accelPedalPivot,
+                TachNeedlePivot = tachNeedle,
+                SpeedNeedlePivot = speedNeedle,
+                FuelNeedlePivot = fuelNeedle,
+                TempNeedlePivot = tempNeedle,
+                LedLeftTurn = ledLeftTurn,
+                LedRightTurn = ledRightTurn,
+                LedBattery = ledBattery,
+                LedOil = ledOil,
+                LedParkingBrake = ledParking,
+                LedHeadlights = ledLights,
+                LedFault = ledFault,
                 DriverCameraAnchor = driverAnchor,
                 HoodCameraAnchor = hoodAnchor,
                 ChaseCameraAnchor = chaseAnchor,
@@ -426,6 +693,8 @@ namespace PVVT.Vehicle
                 ReverseLenses = reverseLenses,
                 LeftSignalLenses = leftSignals,
                 RightSignalLenses = rightSignals,
+                CabinDomeLight = cabinDomeLight,
+                CabinDomeLens = cabinDomeLensRenderer,
                 WiperLeftPivot = wiperLeftPivot,
                 WiperRightPivot = wiperRightPivot,
                 RainParticles = rainParticles,
@@ -686,6 +955,144 @@ namespace PVVT.Vehicle
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             mat.SetOverrideTag("RenderType", "Transparent");
             mat.renderQueue = (int)RenderQueue.Transparent;
+            return mat;
+        }
+
+        private static Transform Create3DGauge(
+            string name,
+            Transform parent,
+            Vector3 localPos,
+            float diameter,
+            int majorTicks,
+            bool hasRedline,
+            Material bezelMat,
+            Material needleMat)
+        {
+            var root = new GameObject(name).transform;
+            root.SetParent(parent, false);
+            root.localPosition = localPos;
+
+            // Metallic outer bezel
+            CreateVisualCylinder("Bezel", root, new Vector3(0f, 0f, 0.004f), Quaternion.Euler(90f, 0f, 0f),
+                new Vector3(diameter * 1.12f, 0.008f, diameter * 1.12f), bezelMat);
+
+            // Procedural dial face (Quad facing -Z toward driver)
+            Material dialMat = CreateDialFaceMaterial(name + "_Mat", 128, majorTicks, hasRedline);
+            var face = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            face.name = "DialFace";
+            face.transform.SetParent(root, false);
+            face.transform.localPosition = new Vector3(0f, 0f, -0.003f);
+            face.transform.localRotation = Quaternion.identity;
+            face.transform.localScale = new Vector3(diameter, diameter, 1f);
+            face.GetComponent<MeshRenderer>().sharedMaterial = dialMat;
+            Object.Destroy(face.GetComponent<Collider>());
+
+            // Rotating 3D needle pivot
+            var needlePivot = new GameObject("NeedlePivot").transform;
+            needlePivot.SetParent(root, false);
+            needlePivot.localPosition = new Vector3(0f, 0f, -0.006f);
+
+            CreateVisualCylinder("NeedleCap", needlePivot, Vector3.zero, Quaternion.Euler(90f, 0f, 0f),
+                new Vector3(diameter * 0.14f, 0.004f, diameter * 0.14f), bezelMat);
+            CreateVisualBox("NeedleArm", needlePivot, new Vector3(0f, diameter * 0.19f, 0f),
+                new Vector3(diameter * 0.035f, diameter * 0.38f, 0.004f), needleMat, false);
+
+            return needlePivot;
+        }
+
+        private static MeshRenderer CreateClusterLed(string name, Transform parent, Vector3 localPos, Color baseColor)
+        {
+            Material mat = EnvironmentBuilder.CreateUrpLitMaterial(name + "_Mat", baseColor * 0.45f, 0.1f, 0.6f);
+            var led = CreateVisualBox(name, parent, localPos, new Vector3(0.022f, 0.012f, 0.008f), mat, false);
+            return led.GetComponent<MeshRenderer>();
+        }
+
+        private static Material CreateDialFaceMaterial(string matName, int size, int majorTicks, bool hasRedline)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float r = size * 0.5f;
+            Vector2 c = new Vector2(r, r);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), c);
+                    if (d > r - 1f)
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                        continue;
+                    }
+                    Color col = new Color(0.05f, 0.07f, 0.08f, 1f);
+                    if (d > r - 4f) col = new Color(0.16f, 0.18f, 0.20f, 1f);
+                    else if (d < r * 0.14f) col = new Color(0.10f, 0.12f, 0.14f, 1f);
+                    tex.SetPixel(x, y, col);
+                }
+            }
+
+            // 240-degree sweep from +120 deg (bottom-left) to -120 deg (bottom-right) in dial local space
+            int totalSub = majorTicks * 4;
+            for (int i = 0; i <= totalSub; i++)
+            {
+                float t = i / (float)totalSub;
+                float angleDeg = 210f - t * 240f;
+                float rad = angleDeg * Mathf.Deg2Rad;
+                bool isMajor = (i % 4 == 0);
+                float inner = r * (isMajor ? 0.64f : 0.76f);
+                float outer = r * 0.90f;
+                Color tickCol = (hasRedline && t > 0.78f)
+                    ? new Color(0.98f, 0.25f, 0.18f, 1f)
+                    : (isMajor ? new Color(0.85f, 0.96f, 0.88f, 1f) : new Color(0.45f, 0.58f, 0.52f, 1f));
+
+                for (float radStep = inner; radStep <= outer; radStep += 0.7f)
+                {
+                    int px = Mathf.Clamp(Mathf.RoundToInt(c.x + Mathf.Cos(rad) * radStep), 0, size - 1);
+                    int py = Mathf.Clamp(Mathf.RoundToInt(c.y + Mathf.Sin(rad) * radStep), 0, size - 1);
+                    tex.SetPixel(px, py, tickCol);
+                }
+            }
+
+            tex.Apply();
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            var mat = new Material(shader) { name = matName };
+            mat.mainTexture = tex;
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.75f);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetTexture("_EmissionMap", tex);
+            mat.SetColor("_EmissionColor", new Color(0.55f, 0.85f, 0.68f));
+            return mat;
+        }
+
+        private static Material CreateTacticalMfdMaterial()
+        {
+            const int w = 128;
+            const int h = 64;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    Color col = new Color(0.03f, 0.08f, 0.11f, 1f);
+                    if (x == 0 || x == w - 1 || y == 0 || y == h - 1 || x % 16 == 0 || y % 16 == 0)
+                        col = new Color(0.08f, 0.28f, 0.36f, 1f);
+                    // Mini vehicle silhouette in center
+                    if (x >= 52 && x <= 76 && y >= 20 && y <= 44)
+                        col = new Color(0.18f, 0.78f, 0.45f, 1f);
+                    tex.SetPixel(x, y, col);
+                }
+            }
+            tex.Apply();
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            var mat = new Material(shader) { name = "TacticalMfdMat" };
+            mat.mainTexture = tex;
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.75f);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetTexture("_EmissionMap", tex);
+            mat.SetColor("_EmissionColor", new Color(0.45f, 0.75f, 0.90f));
             return mat;
         }
     }
