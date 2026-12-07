@@ -45,3 +45,6 @@ crashlytics-build.properties
 # OS files
 .DS_Store
 Thumbs.db
+
+# Recursos internos (documentos de trabajo y notas)
+recursos/

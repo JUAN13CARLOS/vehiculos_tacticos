@@ -229,7 +229,7 @@ namespace PVVT.Environment
             colorAdj.saturation.Override(10f);
 
             var motionBlur = profile.Add<MotionBlur>(true);
-            motionBlur.intensity.Override(0.26f);
+            motionBlur.intensity.Override(0.04f);
             motionBlur.quality.Override(MotionBlurQuality.High);
 
             var ca = profile.Add<ChromaticAberration>(true);
