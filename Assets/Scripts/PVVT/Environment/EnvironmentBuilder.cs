@@ -80,8 +80,8 @@ namespace PVVT.Environment
                 groundMat, true);
             AddSurfaceZone(floor, SurfaceType.Dirt, 0.85f, 1.15f, 0.04f);
 
-            // Distant 3D Hills & Ridges for realistic horizon
-            BuildSurroundingHills(root.transform, hillMat);
+            // Procedural 3D Mountainous Terrain around the proving ground
+            BuildProceduralTerrain(root.transform, hillMat);
 
             // SECTION 1: Main Asphalt Straightaway (Z: -80 to 260)
             var asphalt1 = CreateBox("Road_Asphalt_Main", root.transform,
@@ -109,16 +109,19 @@ namespace PVVT.Environment
                 new Vector3(0f, 4.6f, 285f), new Vector3(12f, 0.5f, 52f), asphaltMat, true);
             rampUp.transform.localRotation = Quaternion.Euler(-11f, 0f, 0f);
             AddSurfaceZone(rampUp, SurfaceType.Asphalt, 0.98f, 1.0f, 0f);
+            AddGuardrails(rampUp.transform, 12f, 52f, metalMat);
 
             var plateau = CreateBox("Slope_Plateau", root.transform,
                 new Vector3(0f, 9.4f, 326f), new Vector3(12f, 0.5f, 34f), asphaltMat, true);
             AddSurfaceZone(plateau, SurfaceType.Asphalt, 1.0f, 1.0f, 0f);
+            AddGuardrails(plateau.transform, 12f, 34f, metalMat);
             AddCheckpoint(result, root.transform, new Vector3(0f, 9.65f, 326f), 0f, metalMat);
 
             var rampDown = CreateBox("Slope_Downhill", root.transform,
                 new Vector3(0f, 4.6f, 367f), new Vector3(12f, 0.5f, 52f), asphaltMat, true);
             rampDown.transform.localRotation = Quaternion.Euler(11f, 0f, 0f);
             AddSurfaceZone(rampDown, SurfaceType.Asphalt, 0.98f, 1.0f, 0f);
+            AddGuardrails(rampDown.transform, 12f, 52f, metalMat);
 
             // SECTION 3: Narrow Curved Dirt Trail
             var dirt1 = CreateBox("Trail_Dirt_1", root.transform,
@@ -168,9 +171,12 @@ namespace PVVT.Environment
             BuildDetailedHangar(structures, new Vector3(25f, 0f, 70f), concreteMat, oliveMat, metalMat);
             BuildDetailedWatchtower(structures, new Vector3(16f, 0f, 200f), concreteMat, oliveMat, metalMat);
             BuildDetailedWatchtower(structures, new Vector3(62f, 0f, 820f), concreteMat, oliveMat, metalMat);
+            BuildFuelDepot(structures, new Vector3(-22f, 0f, 165f), concreteMat, metalMat, signMat);
+            BuildSandbagBunker(structures, new Vector3(14f, 0f, 130f), crateMat, oliveMat);
+            BuildSandbagBunker(structures, new Vector3(-14f, 0f, 225f), crateMat, oliveMat);
 
             BuildTrees(structures, trunkMat, foliageMat);
-            SpawnPhysicsObjects(root.transform, crateMat, coneMat, metalMat, gravelMat);
+            SpawnPhysicsObjects(root.transform, crateMat, coneMat, metalMat, gravelMat, concreteMat);
 
             return result;
         }
@@ -195,6 +201,9 @@ namespace PVVT.Environment
                 RenderSettings.fogDensity = 0.0012f;
                 DynamicGI.UpdateEnvironment();
             }
+
+            QualitySettings.shadows = UnityEngine.ShadowQuality.All;
+            QualitySettings.shadowDistance = 180f;
 
             var volGo = new GameObject("PVVT_PostProcessingVolume");
             volGo.transform.SetParent(parent, false);
@@ -222,35 +231,80 @@ namespace PVVT.Environment
             volume.profile = profile;
         }
 
-        private static void BuildSurroundingHills(Transform parent, Material hillMat)
+        private static void BuildProceduralTerrain(Transform parent, Material terrainMat)
         {
-            var hills = new GameObject("SurroundingHills").transform;
-            hills.SetParent(parent, false);
-            for (int i = 0; i < 24; i++)
-            {
-                float z = -80f + i * 48f;
-                float side = (i % 2 == 0) ? 1f : -1f;
-                float x = side * (115f + (i % 3) * 35f);
-                float h = 18f + (i % 4) * 11f;
-                float w = 85f + (i % 3) * 25f;
+            const int res = 96;
+            const float sizeX = 1100f;
+            const float sizeZ = 1600f;
+            const float startZ = -200f;
 
-                var hill = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                hill.name = $"Hill_{i}";
-                hill.transform.SetParent(hills, false);
-                hill.transform.position = new Vector3(x, -4f, z);
-                hill.transform.localScale = new Vector3(w, h, w * 1.25f);
-                hill.GetComponent<MeshRenderer>().sharedMaterial = hillMat;
-                Object.Destroy(hill.GetComponent<Collider>());
+            var mesh = new Mesh { name = "PVVT_MountainTerrainMesh" };
+            var verts = new Vector3[(res + 1) * (res + 1)];
+            var uvs = new Vector2[verts.Length];
+            var tris = new int[res * res * 6];
+
+            for (int z = 0; z <= res; z++)
+            {
+                float tz = (float)z / res;
+                float worldZ = startZ + tz * sizeZ;
+                for (int x = 0; x <= res; x++)
+                {
+                    float tx = (float)x / res;
+                    float worldX = (tx - 0.5f) * sizeX;
+
+                    // Keep driving corridor flat, raise jagged Perlin ridges outside corridor
+                    float corridorCenter = worldZ > 450f ? Mathf.Lerp(0f, 44f, Mathf.Clamp01((worldZ - 450f) / 280f)) : 0f;
+                    float distFromRoad = Mathf.Abs(worldX - corridorCenter);
+                    float mask = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((distFromRoad - 42f) / 85f));
+
+                    float n1 = Mathf.PerlinNoise(worldX * 0.008f + 12.3f, worldZ * 0.008f + 5.1f);
+                    float n2 = Mathf.PerlinNoise(worldX * 0.022f + 41.7f, worldZ * 0.022f + 19.4f) * 0.4f;
+                    float n3 = Mathf.PerlinNoise(worldX * 0.055f + 7.2f, worldZ * 0.055f + 88.9f) * 0.15f;
+                    float height = (n1 + n2 + n3) * 58f * mask - 0.18f;
+
+                    // Distant northern mountain backdrop
+                    if (worldZ > 940f)
+                        height += Mathf.SmoothStep(0f, 1f, (worldZ - 940f) / 180f) * (35f + n1 * 45f);
+
+                    int idx = z * (res + 1) + x;
+                    verts[idx] = new Vector3(worldX, height, worldZ);
+                    uvs[idx] = new Vector2(tx * 24f, tz * 32f);
+                }
             }
+
+            int t = 0;
+            for (int z = 0; z < res; z++)
+            {
+                for (int x = 0; x < res; x++)
+                {
+                    int i0 = z * (res + 1) + x;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + (res + 1);
+                    int i3 = i2 + 1;
+                    tris[t++] = i0; tris[t++] = i2; tris[t++] = i1;
+                    tris[t++] = i1; tris[t++] = i2; tris[t++] = i3;
+                }
+            }
+
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            var terrainGo = new GameObject("ProceduralMountainTerrain");
+            terrainGo.transform.SetParent(parent, false);
+            terrainGo.AddComponent<MeshFilter>().sharedMesh = mesh;
+            terrainGo.AddComponent<MeshRenderer>().sharedMaterial = terrainMat;
         }
 
         private static void BuildTrees(Transform parent, Material trunkMat, Material foliageMat)
         {
             var trees = new GameObject("TacticalTrees").transform;
             trees.SetParent(parent, false);
-            for (int i = 0; i < 36; i++)
+            for (int i = 0; i < 38; i++)
             {
-                float z = 20f + i * 24f;
+                float z = 20f + i * 23f;
                 float side = (i % 2 == 0) ? -1f : 1f;
                 float x = side * (16f + (i % 5) * 6.5f) + (z > 480f ? 32f : 0f);
 
@@ -258,19 +312,28 @@ namespace PVVT.Environment
                 tree.transform.SetParent(trees, false);
                 tree.transform.position = new Vector3(x, 0f, z);
 
+                // Solid trunk with real collider & mass
                 var trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                trunk.name = "Trunk";
                 trunk.transform.SetParent(tree.transform, false);
-                trunk.transform.localPosition = new Vector3(0f, 1.6f, 0f);
-                trunk.transform.localScale = new Vector3(0.45f, 1.6f, 0.45f);
+                trunk.transform.localPosition = new Vector3(0f, 1.8f, 0f);
+                trunk.transform.localScale = new Vector3(0.48f, 1.8f, 0.48f);
                 trunk.GetComponent<MeshRenderer>().sharedMaterial = trunkMat;
-                Object.Destroy(trunk.GetComponent<Collider>());
+                var treeProp = tree.AddComponent<DestructibleProp>();
+                treeProp.Configure(PropKind.Barrier, 0.85f);
 
-                var canopy = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                canopy.transform.SetParent(tree.transform, false);
-                canopy.transform.localPosition = new Vector3(0f, 3.8f, 0f);
-                canopy.transform.localScale = new Vector3(3.2f, 2.6f, 3.2f);
-                canopy.GetComponent<MeshRenderer>().sharedMaterial = foliageMat;
-                Object.Destroy(canopy.GetComponent<Collider>());
+                // Multi-layered realistic foliage clusters
+                Vector3[] offsets = { new Vector3(0f, 4.1f, 0f), new Vector3(0.7f, 3.5f, 0.4f), new Vector3(-0.6f, 3.6f, -0.4f) };
+                Vector3[] scales = { new Vector3(3.1f, 2.5f, 3.1f), new Vector3(2.3f, 2.0f, 2.3f), new Vector3(2.2f, 1.9f, 2.2f) };
+                for (int c = 0; c < offsets.Length; c++)
+                {
+                    var canopy = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    canopy.transform.SetParent(tree.transform, false);
+                    canopy.transform.localPosition = offsets[c];
+                    canopy.transform.localScale = scales[c];
+                    canopy.GetComponent<MeshRenderer>().sharedMaterial = foliageMat;
+                    Object.Destroy(canopy.GetComponent<Collider>());
+                }
             }
         }
 
@@ -281,55 +344,173 @@ namespace PVVT.Environment
             pole.transform.position = pos;
             pole.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
-            CreateBox("Shaft", pole.transform, new Vector3(0f, 3.4f, 0f), new Vector3(0.16f, 6.8f, 0.16f), poleMat, false);
+            var shaft = CreateBox("Shaft", pole.transform, new Vector3(0f, 3.4f, 0f), new Vector3(0.18f, 6.8f, 0.18f), poleMat, true);
+            CreateBox("BaseFlange", pole.transform, new Vector3(0f, 0.12f, 0f), new Vector3(0.48f, 0.24f, 0.48f), poleMat, false);
             CreateBox("Arm", pole.transform, new Vector3(0f, 6.7f, 0.85f), new Vector3(0.12f, 0.12f, 1.8f), poleMat, false);
-            CreateBox("LampHead", pole.transform, new Vector3(0f, 6.6f, 1.65f), new Vector3(0.32f, 0.08f, 0.48f), glowMat, false);
+            var lamp = CreateBox("LampHead", pole.transform, new Vector3(0f, 6.6f, 1.65f), new Vector3(0.32f, 0.08f, 0.48f), glowMat, false);
+
+            var rb = pole.AddComponent<Rigidbody>();
+            rb.mass = 110f;
+            rb.linearDamping = 0.25f;
+            rb.angularDamping = 0.35f;
+
+            var prop = pole.AddComponent<DestructibleProp>();
+            prop.Configure(PropKind.BreakablePole, 0.25f, startKinematic: true, lampRenderer: lamp.GetComponent<MeshRenderer>());
+            _ = shaft;
         }
 
         private static void SpawnPhysicsObjects(
-            Transform parent, Material crateMat, Material coneMat, Material barrelMat, Material rockMat)
+            Transform parent, Material crateMat, Material coneMat, Material barrelMat, Material rockMat, Material concreteMat)
         {
             var physRoot = new GameObject("DynamicPhysicsObjects").transform;
             physRoot.SetParent(parent, false);
 
-            for (int i = 0; i < 10; i++)
+            Material rubberMat = CreateUrpLitMaterial("ConeBaseMat", new Color(0.08f, 0.08f, 0.09f), 0.15f, 0f);
+            Material stripeMat = CreateEmissiveMaterial("ConeStripeMat", Color.white, new Color(0.35f, 0.35f, 0.35f));
+            Material barrierStripeMat = CreateUrpLitMaterial("BarrierHazardMat", new Color(0.92f, 0.65f, 0.06f), 0.25f, 0.05f);
+
+            // Realistic 3-part traffic cones (fly & tumble without damaging 14t armor)
+            for (int i = 0; i < 12; i++)
             {
-                float z = 35f + i * 20f;
-                float x = (i % 2 == 0) ? 4.6f : -4.6f;
-                SpawnPhysicsProp($"Cone_{i}", PrimitiveType.Cylinder, physRoot,
-                    new Vector3(x, 0.45f, z), new Vector3(0.42f, 0.45f, 0.42f), 8f, coneMat);
+                float z = 32f + i * 18f;
+                float x = (i % 2 == 0) ? 4.4f : -4.4f;
+                SpawnTrafficCone($"Cone_{i}", physRoot, new Vector3(x, 0.05f, z), coneMat, rubberMat, stripeMat);
             }
 
+            // Breakable military wooden crates (splinter into flying planks on hard impact)
             Vector3[] cratePositions =
             {
-                new Vector3(-4.8f, 0.6f, 65f),
-                new Vector3(-4.8f, 1.7f, 65f),
-                new Vector3(4.9f, 0.6f, 115f),
-                new Vector3(36f, 0.6f, 790f),
-                new Vector3(51f, 0.6f, 810f)
+                new Vector3(-4.6f, 0.56f, 65f),
+                new Vector3(-4.6f, 1.68f, 65f),
+                new Vector3(4.8f, 0.56f, 115f),
+                new Vector3(36f, 0.56f, 790f),
+                new Vector3(51f, 0.56f, 810f),
+                new Vector3(3.2f, 0.56f, 145f)
             };
             for (int i = 0; i < cratePositions.Length; i++)
             {
-                SpawnPhysicsProp($"Crate_{i}", PrimitiveType.Cube, physRoot,
+                var crate = SpawnPhysicsProp($"Crate_{i}", PrimitiveType.Cube, physRoot,
                     cratePositions[i], new Vector3(1.1f, 1.1f, 1.1f), 65f, crateMat);
+                crate.AddComponent<DestructibleProp>().Configure(PropKind.BreakableCrate, 0.18f, debrisMat: crateMat);
             }
 
-            for (int i = 0; i < 4; i++)
+            // Steel fuel/supply barrels
+            for (int i = 0; i < 6; i++)
             {
-                SpawnPhysicsProp($"Barrel_{i}", PrimitiveType.Cylinder, physRoot,
-                    new Vector3(5.1f, 0.65f, 185f + i * 2.2f), new Vector3(0.75f, 0.62f, 0.75f), 45f, barrelMat);
+                var barrel = SpawnPhysicsProp($"Barrel_{i}", PrimitiveType.Cylinder, physRoot,
+                    new Vector3(5.0f, 0.65f, 185f + i * 2.1f), new Vector3(0.75f, 0.62f, 0.75f), 55f, barrelMat);
+                barrel.AddComponent<DestructibleProp>().Configure(PropKind.Barrel, 0.35f);
             }
 
+            // Concrete Jersey barriers along curve & chicane edges
+            Vector3[] barrierPositions =
+            {
+                new Vector3(-5.6f, 0.45f, 95f),
+                new Vector3(-5.6f, 0.45f, 100f),
+                new Vector3(5.6f, 0.45f, 210f),
+                new Vector3(5.6f, 0.45f, 215f),
+                new Vector3(24f, 0.45f, 520f),
+                new Vector3(31f, 0.45f, 780f)
+            };
+            for (int i = 0; i < barrierPositions.Length; i++)
+            {
+                SpawnJerseyBarrier($"JerseyBarrier_{i}", physRoot, barrierPositions[i], concreteMat, barrierStripeMat);
+            }
+
+            // Gravel boulders
             for (int i = 0; i < 8; i++)
             {
                 float rz = 670f + i * 9f;
                 float rx = 44f + Mathf.Sin(i * 1.9f) * 3.1f;
-                SpawnPhysicsProp($"Rock_{i}", PrimitiveType.Sphere, physRoot,
-                    new Vector3(rx, 0.35f, rz), new Vector3(0.55f, 0.42f, 0.55f), 55f, rockMat);
+                var rock = SpawnPhysicsProp($"Rock_{i}", PrimitiveType.Sphere, physRoot,
+                    new Vector3(rx, 0.35f, rz), new Vector3(0.62f, 0.46f, 0.62f), 85f, rockMat);
+                rock.AddComponent<DestructibleProp>().Configure(PropKind.Rock, 0.55f);
             }
         }
 
-        private static void SpawnPhysicsProp(
+        private static void SpawnTrafficCone(string name, Transform parent, Vector3 pos, Material coneMat, Material baseMat, Material stripeMat)
+        {
+            var cone = new GameObject(name);
+            cone.transform.SetParent(parent, false);
+            cone.transform.position = pos;
+
+            var baseBox = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            baseBox.transform.SetParent(cone.transform, false);
+            baseBox.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            baseBox.transform.localScale = new Vector3(0.46f, 0.08f, 0.46f);
+            baseBox.GetComponent<MeshRenderer>().sharedMaterial = baseMat;
+
+            var body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            body.transform.SetParent(cone.transform, false);
+            body.transform.localPosition = new Vector3(0f, 0.38f, 0f);
+            body.transform.localScale = new Vector3(0.24f, 0.32f, 0.24f);
+            body.GetComponent<MeshRenderer>().sharedMaterial = coneMat;
+            Object.Destroy(body.GetComponent<Collider>());
+
+            var stripe = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            stripe.transform.SetParent(cone.transform, false);
+            stripe.transform.localPosition = new Vector3(0f, 0.48f, 0f);
+            stripe.transform.localScale = new Vector3(0.255f, 0.08f, 0.255f);
+            stripe.GetComponent<MeshRenderer>().sharedMaterial = stripeMat;
+            Object.Destroy(stripe.GetComponent<Collider>());
+
+            var rb = cone.AddComponent<Rigidbody>();
+            rb.mass = 6f;
+            rb.linearDamping = 0.2f;
+            rb.angularDamping = 0.25f;
+            cone.AddComponent<DestructibleProp>().Configure(PropKind.Cone, 0f);
+        }
+
+        private static void SpawnJerseyBarrier(string name, Transform parent, Vector3 pos, Material concreteMat, Material stripeMat)
+        {
+            var barrier = new GameObject(name);
+            barrier.transform.SetParent(parent, false);
+            barrier.transform.position = pos;
+
+            var lower = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            lower.transform.SetParent(barrier.transform, false);
+            lower.transform.localPosition = new Vector3(0f, 0.22f, 0f);
+            lower.transform.localScale = new Vector3(0.65f, 0.44f, 3.6f);
+            lower.GetComponent<MeshRenderer>().sharedMaterial = concreteMat;
+
+            var upper = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            upper.transform.SetParent(barrier.transform, false);
+            upper.transform.localPosition = new Vector3(0f, 0.66f, 0f);
+            upper.transform.localScale = new Vector3(0.32f, 0.46f, 3.6f);
+            upper.GetComponent<MeshRenderer>().sharedMaterial = concreteMat;
+            Object.Destroy(upper.GetComponent<Collider>());
+
+            var cap = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cap.transform.SetParent(barrier.transform, false);
+            cap.transform.localPosition = new Vector3(0f, 0.91f, 0f);
+            cap.transform.localScale = new Vector3(0.34f, 0.06f, 3.55f);
+            cap.GetComponent<MeshRenderer>().sharedMaterial = stripeMat;
+            Object.Destroy(cap.GetComponent<Collider>());
+
+            var rb = barrier.AddComponent<Rigidbody>();
+            rb.mass = 650f;
+            rb.linearDamping = 0.55f;
+            rb.angularDamping = 0.65f;
+            barrier.AddComponent<DestructibleProp>().Configure(PropKind.Barrier, 1.15f);
+        }
+
+        private static void AddGuardrails(Transform roadParent, float width, float length, Material steelMat)
+        {
+            float halfW = width * 0.5f - 0.15f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                // In local space of the ramp/plateau (note: parent is scaled 12 x 0.5 x length)
+                float lx = (side * halfW) / width;
+                var rail = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                rail.name = side < 0 ? "Guardrail_L" : "Guardrail_R";
+                rail.transform.SetParent(roadParent, false);
+                rail.transform.localPosition = new Vector3(lx, 1.35f, 0f);
+                rail.transform.localScale = new Vector3(0.22f / width, 0.35f / 0.5f, 1.0f);
+                rail.GetComponent<MeshRenderer>().sharedMaterial = steelMat;
+            }
+        }
+
+        private static GameObject SpawnPhysicsProp(
             string name, PrimitiveType type, Transform parent,
             Vector3 pos, Vector3 scale, float massKg, Material mat)
         {
@@ -346,6 +527,7 @@ namespace PVVT.Environment
             rb.mass = massKg;
             rb.linearDamping = 0.25f;
             rb.angularDamping = 0.35f;
+            return go;
         }
 
         private static void AddCheckpoint(
@@ -386,8 +568,13 @@ namespace PVVT.Environment
             marker.transform.SetParent(parent, false);
             marker.transform.position = new Vector3(xPos, 0f, distanceZ);
 
-            CreateBox("Post", marker.transform, new Vector3(0f, 1.25f, 0f), new Vector3(0.14f, 2.5f, 0.14f), postMat, false);
+            CreateBox("Post", marker.transform, new Vector3(0f, 1.25f, 0f), new Vector3(0.14f, 2.5f, 0.14f), postMat, true);
             CreateBox("Plate", marker.transform, new Vector3(0f, 2.2f, 0f), new Vector3(0.95f, 0.55f, 0.08f), signMat, false);
+
+            var rb = marker.AddComponent<Rigidbody>();
+            rb.mass = 35f;
+            rb.linearDamping = 0.25f;
+            marker.AddComponent<DestructibleProp>().Configure(PropKind.BreakablePole, 0.12f, startKinematic: true);
 
             var textObj = new GameObject("Label");
             textObj.transform.SetParent(marker.transform, false);
@@ -429,6 +616,44 @@ namespace PVVT.Environment
             CreateBox("Cabin", tower.transform, new Vector3(0f, 9.8f, 0f), new Vector3(3.4f, 2.4f, 3.4f), cabinMat, false);
             CreateBox("RadarMast", tower.transform, new Vector3(0f, 11.8f, 0f), new Vector3(0.18f, 1.6f, 0.18f), railMat, false);
             CreateBox("RadarDish", tower.transform, new Vector3(0f, 12.6f, 0f), new Vector3(1.4f, 0.45f, 0.2f), railMat, false);
+        }
+
+        private static void BuildFuelDepot(Transform parent, Vector3 pos, Material concreteMat, Material metalMat, Material hazardMat)
+        {
+            var depot = new GameObject("MilitaryFuelDepot");
+            depot.transform.SetParent(parent, false);
+            depot.transform.position = pos;
+
+            CreateBox("Pad", depot.transform, new Vector3(0f, 0.15f, 0f), new Vector3(9f, 0.3f, 14f), concreteMat, true);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                var tank = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                tank.transform.SetParent(depot.transform, false);
+                tank.transform.localPosition = new Vector3(0f, 1.85f, i * 3.4f);
+                tank.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                tank.transform.localScale = new Vector3(2.4f, 3.2f, 2.4f);
+                tank.GetComponent<MeshRenderer>().sharedMaterial = metalMat;
+
+                var band = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                band.transform.SetParent(depot.transform, false);
+                band.transform.localPosition = new Vector3(0f, 1.85f, i * 3.4f);
+                band.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                band.transform.localScale = new Vector3(2.45f, 0.35f, 2.45f);
+                band.GetComponent<MeshRenderer>().sharedMaterial = hazardMat;
+                Object.Destroy(band.GetComponent<Collider>());
+            }
+        }
+
+        private static void BuildSandbagBunker(Transform parent, Vector3 pos, Material bagMat, Material roofMat)
+        {
+            var bunker = new GameObject("SandbagBunker");
+            bunker.transform.SetParent(parent, false);
+            bunker.transform.position = pos;
+
+            CreateBox("Wall_Front", bunker.transform, new Vector3(0f, 0.7f, -2.2f), new Vector3(5.2f, 1.4f, 0.7f), bagMat, true);
+            CreateBox("Wall_SideL", bunker.transform, new Vector3(-2.3f, 0.7f, 0f), new Vector3(0.7f, 1.4f, 4.4f), bagMat, true);
+            CreateBox("Wall_SideR", bunker.transform, new Vector3(2.3f, 0.7f, 0f), new Vector3(0.7f, 1.4f, 4.4f), bagMat, true);
+            CreateBox("Roof", bunker.transform, new Vector3(0f, 2.15f, 0f), new Vector3(5.6f, 0.35f, 4.8f), roofMat, true);
         }
 
         private static void AddSurfaceZone(GameObject go, SurfaceType type, float grip, float drag, float bump)

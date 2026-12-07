@@ -41,6 +41,18 @@ Registro cronológico de avances técnicos, decisiones de arquitectura y estado 
   - Entorno con colinas 3D, árboles, postes de iluminación, hangares con costillas estructurales y torres con radar.
 - **Verificación**: Compilación en Unity `-batchmode` (`Logs/batch_compile_v3.log`) con **ExitCode 0**, **0 errores** y **0 advertencias**.
 
+### 2026-12-06 — Fase 6: Calibración Dinámica, Sistema de Daño, Objetos Destructibles y Escenario Realista
+- **Calibración de Tren Motriz (`ArmoredVehicleController.cs`, `VehicleBuilder.cs`)**:
+  - Ajuste de entrega de torque a ruedas (`0.42f` -> `0.92f`), reducción de `wheelDampingRate` (`1.2f` -> `0.45f`) y `linearDamping` (`0.018f * _surfaceDrag`), más limitador realista de velocidad (~96–104 km/h adelante, ~22–26 km/h reversa).
+- **Sistema de Colisiones y Daño del Blindado (`ArmoredVehicleController.cs`, `VehicleInputReader.cs`)**:
+  - `OnCollisionEnter` calcula energía de impacto, reduce `HullIntegrityPercent` (0–100%), cuenta colisiones, activa pérdida de potencia (`limp mode`) y fallas críticas en choques graves, y permite **reparación en campo con `[R]`**.
+- **Física Destructible y Escenario Procedural Realista (`DestructibleProp.cs`, `EnvironmentBuilder.cs`)**:
+  - **Terreno montañoso 3D procedural** (`96x96`, ruido Perlin multi-octava) reemplazando colinas esféricas, con sombras `ShadowQuality.All` a 180m.
+  - **Conos de 3 partes** que salen volando sin dañar el blindaje; **postes de alumbrado y señales de distancia** que se desprenden, vuelan y apagan su luz al impactar; **cajas militares** que se astillan en tablas voladoras; **barreras Jersey** de hormigón (650 kg), **guardarraíles** en el paso elevado, **árboles sólidos** multicapa, **depósito de combustible** y **búnkeres de sacos de arena**.
+- **Inmersión en Cámara, Audio y HUD (`CameraRigController.cs`, `ProceduralDieselAudio.cs`, `DashboardHUD.cs`)**:
+  - *Shake* de cámara en colisiones, síntesis procedural de golpes/chispas metálicas en `OnAudioFilterRead` y telemetría de `BLINDAJE (%)` + `[R] Reparar` en el HUD y en la Ficha de Evaluación (`HU-10`).
+- **Verificación**: Compilación en Unity `-batchmode` (`Logs/batch_compile_v5c.log`) con **ExitCode 0**, **0 errores** y **0 advertencias**.
+
 ---
 
 ## CONTEXTO IA (Resumen para Continuidad en Nuevas Conversaciones)
@@ -59,5 +71,5 @@ Registro cronológico de avances técnicos, decisiones de arquitectura y estado 
    - **Verificación**: Compilar con `Unity.exe -batchmode -nographics -quit -projectPath "C:\juegosunity\PVVT"` exigiendo `0` errores y `0` advertencias.
 
 3. **Estado Actual (Todo Implementado y Compilando Limpio)**
-   - **HU-01 hasta HU-10 completas**, tablero integral real (RPM, velocidad, odómetro, combustible, temperatura, aceite, batería, aire), 5 vistas de cámara (`[C]`) + órbita con mouse (`[M]`), notificaciones *toast* en pantalla, marcha en texto completo, audio procedural, gráficos PBR + URP Post-Processing y modelado 3D detallado del blindado y entorno.
+   - **HU-01 hasta HU-10 completas**, tablero integral real (RPM, velocidad, odómetro, combustible, temperatura, aceite, batería, aire, integridad de blindaje), 5 vistas de cámara (`[C]`) + órbita con mouse (`[M]`), notificaciones *toast* en pantalla, marcha en texto completo, audio procedural (diésel + impactos), terreno montañoso 3D procedural, objetos destructibles (conos, postes, cajas, barreras Jersey) y reparación en campo (`[R]`).
    - Guía técnica adicional en `PVVT_AI_Blueprint.md`.

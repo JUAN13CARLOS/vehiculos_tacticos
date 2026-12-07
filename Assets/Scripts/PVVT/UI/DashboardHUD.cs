@@ -178,7 +178,7 @@ namespace PVVT.UI
                 "[Shift/Q] | [Ctrl/Z] : Subir / Bajar marcha\n" +
                 "[1] / [2] : Direccional Izquierda / Derecha\n" +
                 "[F] : Faros  |  [P] : Plumillas  |  [K] : Lluvia\n" +
-                "[Espacio] : Freno Mano  |  [H] : Simular Falla\n" +
+                "[Espacio] : Freno Mano  |  [H] : Falla  |  [R] : Reparar\n" +
                 "[C] : Cambiar Vista (5 ángulos)  |  [M] : Órbita Mouse\n" +
                 "[Tab] : Ficha de Evaluación";
 
@@ -403,7 +403,7 @@ namespace PVVT.UI
             if (_fuelText != null) _fuelText.text = $"{Mathf.RoundToInt(_vehicle.FuelPercent)}%";
             if (_tempText != null) _tempText.text = $"{Mathf.RoundToInt(_vehicle.CoolantTempC)}°C";
             if (_systemsText != null)
-                _systemsText.text = $"ACEITE: {_vehicle.OilPressureBar:F1} BAR  |  BAT: {_vehicle.BatteryVolts:F1} V  |  AIRE: {_vehicle.AirBrakePsi:F0} PSI";
+                _systemsText.text = $"ACEITE: {_vehicle.OilPressureBar:F1} BAR  |  BAT: {_vehicle.BatteryVolts:F1} V  |  AIRE: {_vehicle.AirBrakePsi:F0} PSI  |  BLINDAJE: {_vehicle.HullIntegrityPercent:F0}%";
 
             if (_gearText != null) _gearText.text = _vehicle.CurrentGearLabel;
             if (_gearWordText != null) _gearWordText.text = _vehicle.CurrentGearFullName;
@@ -484,6 +484,7 @@ namespace PVVT.UI
                         $"Velocidad máxima         : {_vehicle.MaxSpeedKmh:F1} km/h\n" +
                         $"Velocidad promedio       : {_vehicle.AverageSpeedKmh:F1} km/h\n" +
                         $"Combustible restante     : {_vehicle.FuelLiters:F1} L ({_vehicle.FuelPercent:F0}%)\n" +
+                        $"Integridad del blindaje  : {_vehicle.HullIntegrityPercent:F0}% ({_vehicle.CollisionCount} impactos)\n" +
                         $"Checkpoints superados    : {_vehicle.CheckpointsPassed} / {_vehicle.TotalCheckpoints}\n" +
                         $"Fallas resueltas         : {_vehicle.FaultsResolved}";
 

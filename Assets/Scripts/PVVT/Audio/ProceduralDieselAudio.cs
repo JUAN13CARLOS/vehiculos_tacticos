@@ -26,6 +26,8 @@ namespace PVVT.Audio
         private double _subPhase;
         private float _masterGain;
         private float _noiseFilter;
+        private float _impactEnv;
+        private double _impactThudPhase;
         private uint _rngState = 0x12345678u;
 
         public void Initialize(ArmoredVehicleController vehicle)
@@ -46,6 +48,20 @@ namespace PVVT.Audio
             carrier.SetData(silence, 0);
             source.clip = carrier;
             source.Play();
+
+            if (_vehicle != null)
+                _vehicle.ImpactOccurred += OnVehicleImpact;
+        }
+
+        private void OnDestroy()
+        {
+            if (_vehicle != null)
+                _vehicle.ImpactOccurred -= OnVehicleImpact;
+        }
+
+        private void OnVehicleImpact(float intensity, Vector3 point)
+        {
+            _impactEnv = Mathf.Max(_impactEnv, Mathf.Clamp(0.25f + intensity * 0.75f, 0.25f, 1.0f));
         }
 
         private void Update()
@@ -117,7 +133,18 @@ namespace PVVT.Audio
                     }
                 }
 
-                float outVal = Mathf.Clamp(sample * _masterGain, -0.92f, 0.92f);
+                // Procedural collision thud + metallic crunch
+                if (_impactEnv > 0.001f)
+                {
+                    _impactThudPhase += 2.0 * Math.PI * (62.0 + _impactEnv * 45.0) * dt;
+                    if (_impactThudPhase > 2.0 * Math.PI) _impactThudPhase -= 2.0 * Math.PI;
+                    float thud = (float)Math.Sin(_impactThudPhase) * 0.65f;
+                    float crunch = NextWhiteNoise() * 0.45f;
+                    sample += (thud + crunch) * _impactEnv * 0.85f;
+                    _impactEnv *= 0.99965f;
+                }
+
+                float outVal = Mathf.Clamp(sample * _masterGain + (_impactEnv > 0.001f ? sample * 0.5f : 0f), -0.95f, 0.95f);
                 for (int c = 0; c < channels; c++)
                 {
                     data[i + c] = outVal;

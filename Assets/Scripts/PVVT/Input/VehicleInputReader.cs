@@ -29,6 +29,7 @@ namespace PVVT.Input
         public event Action WeatherToggleRequested;
         public event Action ParkingBrakeToggleRequested;
         public event Action FaultToggleRequested;
+        public event Action RepairRequested;
         public event Action SummaryToggleRequested;
 
         private bool _powerSteeringActive;
@@ -70,6 +71,7 @@ namespace PVVT.Input
             if (kb.kKey.wasPressedThisFrame) WeatherToggleRequested?.Invoke();
             if (kb.spaceKey.wasPressedThisFrame) ParkingBrakeToggleRequested?.Invoke();
             if (kb.hKey.wasPressedThisFrame) FaultToggleRequested?.Invoke();
+            if (kb.rKey.wasPressedThisFrame) RepairRequested?.Invoke();
             if (kb.tabKey.wasPressedThisFrame) SummaryToggleRequested?.Invoke();
 
             // Progressive throttle: [W] or [UpArrow]

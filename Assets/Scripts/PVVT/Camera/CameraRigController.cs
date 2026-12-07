@@ -25,6 +25,7 @@ namespace PVVT.Cam
         private float _orbitYaw;
         private float _orbitPitch = 16f;
         private float _orbitDistance = 8.5f;
+        private float _impactShake;
 
         public void Initialize(
             VehicleBuilder.BuildResult vehicleBuild,
@@ -64,15 +65,26 @@ namespace PVVT.Cam
                 _input.CameraToggleRequested += CycleCameraMode;
                 _input.MouseOrbitToggleRequested += ToggleMouseOrbit;
             }
+            if (_vehicle != null)
+                _vehicle.ImpactOccurred += OnVehicleImpact;
 
             SnapToAnchor();
         }
 
         private void OnDestroy()
         {
-            if (_input == null) return;
-            _input.CameraToggleRequested -= CycleCameraMode;
-            _input.MouseOrbitToggleRequested -= ToggleMouseOrbit;
+            if (_input != null)
+            {
+                _input.CameraToggleRequested -= CycleCameraMode;
+                _input.MouseOrbitToggleRequested -= ToggleMouseOrbit;
+            }
+            if (_vehicle != null)
+                _vehicle.ImpactOccurred -= OnVehicleImpact;
+        }
+
+        private void OnVehicleImpact(float intensity, Vector3 point)
+        {
+            _impactShake = Mathf.Max(_impactShake, Mathf.Clamp01(intensity) * 0.42f);
         }
 
         private void CycleCameraMode()
@@ -174,6 +186,13 @@ namespace PVVT.Cam
             {
                 transform.position = Vector3.Lerp(transform.position, anchor.position, Time.deltaTime * 8f);
                 transform.rotation = Quaternion.Slerp(transform.rotation, anchor.rotation, Time.deltaTime * 8f);
+            }
+
+            if (_impactShake > 0.001f)
+            {
+                Vector3 shakeOffset = UnityEngine.Random.insideUnitSphere * _impactShake;
+                transform.position += shakeOffset;
+                _impactShake = Mathf.MoveTowards(_impactShake, 0f, Time.deltaTime * 1.4f);
             }
         }
 

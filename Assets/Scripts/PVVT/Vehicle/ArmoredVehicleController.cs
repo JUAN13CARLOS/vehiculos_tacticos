@@ -41,6 +41,9 @@ namespace PVVT.Vehicle
         public float BatteryVolts { get; private set; } = 24.2f;
         public float AirBrakePsi { get; private set; } = 115f;
         public float OdometerKm { get; private set; }
+        public float HullIntegrityPercent { get; private set; } = 100f;
+        public int CollisionCount { get; private set; }
+        public bool IsImmobilized => HullIntegrityPercent <= 0.1f;
 
         // Status flags
         public bool BatteryIndicatorOn => State == EngineState.Cranking || State == EngineState.Running;
@@ -72,6 +75,7 @@ namespace PVVT.Vehicle
         public RenderTexture ReverseCameraTexture => _build != null ? _build.ReverseRenderTexture : null;
 
         public event Action<string> StatusNotification;
+        public event Action<float, Vector3> ImpactOccurred;
 
         private VehicleBuilder.BuildResult _build;
         private Rigidbody _rb;
@@ -125,6 +129,7 @@ namespace PVVT.Vehicle
             _input.WeatherToggleRequested += ToggleWeather;
             _input.ParkingBrakeToggleRequested += ToggleParkingBrake;
             _input.FaultToggleRequested += ToggleFault;
+            _input.RepairRequested += RepairVehicle;
             _input.SummaryToggleRequested += ToggleSummary;
 
             _input.SetPowerSteeringActive(false);
@@ -143,6 +148,7 @@ namespace PVVT.Vehicle
             _input.WeatherToggleRequested -= ToggleWeather;
             _input.ParkingBrakeToggleRequested -= ToggleParkingBrake;
             _input.FaultToggleRequested -= ToggleFault;
+            _input.RepairRequested -= RepairVehicle;
             _input.SummaryToggleRequested -= ToggleSummary;
         }
 
@@ -265,6 +271,15 @@ namespace PVVT.Vehicle
         {
             SummaryVisible = !SummaryVisible;
             StatusNotification?.Invoke(SummaryVisible ? "RESUMEN DE PRÁCTICA: ABIERTO" : "RESUMEN DE PRÁCTICA: CERRADO");
+        }
+
+        public void RepairVehicle()
+        {
+            HullIntegrityPercent = 100f;
+            ActiveFault = FaultType.None;
+            CoolantTempC = Mathf.Min(CoolantTempC, PVVTConfig.OperatingTempC);
+            AirBrakePsi = 115f;
+            StatusNotification?.Invoke("REPARACIÓN EN CAMPO COMPLETADA (BLINDAJE AL 100%)");
         }
 
         private void Update()
@@ -479,7 +494,7 @@ namespace PVVT.Vehicle
             float wheelTorquePerWheel = 0f;
             bool inDriveOrReverse = CurrentGear != PVVTConfig.NeutralGearIndex;
 
-            if (State == EngineState.Running && inDriveOrReverse && !ParkingBrakeOn && _input.Throttle > 0.01f)
+            if (State == EngineState.Running && inDriveOrReverse && !ParkingBrakeOn && !IsImmobilized && _input.Throttle > 0.01f)
             {
                 float torqueFactor = EvaluateDieselTorqueFactor(EngineRpm);
                 float totalRatio = PVVTConfig.GearRatios[CurrentGear] * PVVTConfig.FinalDriveRatio;
@@ -491,8 +506,9 @@ namespace PVVT.Vehicle
                     speedGovernor = Mathf.InverseLerp(104f, 96f, SpeedKmh);
 
                 float faultPowerScale = ActiveFault == FaultType.EngineOverheat ? 0.38f : 1f;
+                float damagePowerScale = HullIntegrityPercent < 25f ? 0.45f : (HullIntegrityPercent < 60f ? 0.78f : 1f);
 
-                float totalWheelTorque = PVVTConfig.PeakDieselTorqueNm * torqueFactor * _input.Throttle * totalRatio * 0.92f * speedGovernor * faultPowerScale;
+                float totalWheelTorque = PVVTConfig.PeakDieselTorqueNm * torqueFactor * _input.Throttle * totalRatio * 0.92f * speedGovernor * faultPowerScale * damagePowerScale;
                 if (EngineRpm >= PVVTConfig.MaxRpm - 150f)
                     totalWheelTorque *= Mathf.InverseLerp(PVVTConfig.MaxRpm, PVVTConfig.MaxRpm - 150f, EngineRpm);
 
@@ -677,6 +693,51 @@ namespace PVVT.Vehicle
             else
             {
                 if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", Color.black);
+            }
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            if (collision == null || collision.contactCount == 0) return;
+
+            var contact = collision.GetContact(0);
+            float relSpeed = collision.relativeVelocity.magnitude;
+            if (relSpeed < 2.2f) return;
+
+            // Ignore gentle flat-ground / ramp suspension contacts
+            var surfaceZone = collision.collider.GetComponent<SurfaceZone>();
+            if (surfaceZone != null && Vector3.Dot(contact.normal, Vector3.up) > 0.65f && relSpeed < 9.5f)
+                return;
+
+            var prop = collision.collider.GetComponentInParent<DestructibleProp>();
+            float damageScale = prop != null ? prop.HullDamageScale : 1.0f;
+
+            float impactNorm = Mathf.InverseLerp(2.2f, 26f, relSpeed);
+            ImpactOccurred?.Invoke(Mathf.Clamp01(impactNorm), contact.point);
+
+            if (damageScale <= 0.01f) return;
+
+            float damage = Mathf.Clamp((relSpeed - 2.0f) * 1.15f * damageScale, 0.5f, 32f);
+            float prevIntegrity = HullIntegrityPercent;
+            HullIntegrityPercent = Mathf.Max(0f, HullIntegrityPercent - damage);
+            CollisionCount++;
+
+            if (relSpeed >= 5.5f)
+                DestructibleProp.SpawnImpactBurst(contact.point, new Color(1.0f, 0.72f, 0.2f), 16, 6.5f);
+
+            if (HullIntegrityPercent <= 0.1f && prevIntegrity > 0.1f)
+            {
+                if (State == EngineState.Running) ToggleIgnition();
+                StatusNotification?.Invoke("¡IMPACTO CRÍTICO! BLINDADO INMOVILIZADO — Presiona [R] para reparar");
+            }
+            else if (relSpeed >= 12f && ActiveFault == FaultType.None)
+            {
+                ActiveFault = HullIntegrityPercent < 50f ? FaultType.EngineOverheat : FaultType.BrakeFailure;
+                StatusNotification?.Invoke($"¡COLISIÓN FUERTE ({relSpeed * 3.6f:F0} km/h)! INTEGRIDAD: {HullIntegrityPercent:F0}%");
+            }
+            else if (damage >= 2.5f)
+            {
+                StatusNotification?.Invoke($"IMPACTO DETECTADO (-{damage:F0}% BLINDAJE | {HullIntegrityPercent:F0}%)");
             }
         }
 
