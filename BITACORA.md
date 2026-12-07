@@ -51,7 +51,9 @@ Registro cronológico de avances técnicos, decisiones de arquitectura y estado 
   - **Conos de 3 partes** que salen volando sin dañar el blindaje; **postes de alumbrado y señales de distancia** que se desprenden, vuelan y apagan su luz al impactar; **cajas militares** que se astillan en tablas voladoras; **barreras Jersey** de hormigón (650 kg), **guardarraíles** en el paso elevado, **árboles sólidos** multicapa, **depósito de combustible** y **búnkeres de sacos de arena**.
 - **Inmersión en Cámara, Audio y HUD (`CameraRigController.cs`, `ProceduralDieselAudio.cs`, `DashboardHUD.cs`)**:
   - *Shake* de cámara en colisiones, síntesis procedural de golpes/chispas metálicas en `OnAudioFilterRead` y telemetría de `BLINDAJE (%)` + `[R] Reparar` en el HUD y en la Ficha de Evaluación (`HU-10`).
-- **Verificación**: Compilación en Unity `-batchmode` (`Logs/batch_compile_v5c.log`) con **ExitCode 0**, **0 errores** y **0 advertencias**.
+- **Estabilidad Física y Correcciones Post-Prueba (`DestructibleProp.cs`, `ArmoredVehicleController.cs`, `EnvironmentBuilder.cs`)**:
+  - Corrección de `ParticleSystem` de chispas (`StopEmittingAndClear` + `playOnAwake = false` antes de fijar `duration`), postes y señales con `FixedJoint` rompible (`breakForce = 2200f`) en lugar de `isKinematic`, conos y tablas rotas en capa `Ignore Raycast` (Layer 2) para evitar que los `WheelCollider` pierdan tracción, asistencia de tracción 6x6 anti-atasco y *cooldown* de `0.40s` entre ticks de daño.
+- **Verificación**: Compilación en Unity `-batchmode` (`Logs/batch_compile_v6.log`) con **ExitCode 0**, **0 errores** y **0 advertencias**.
 
 ---
 
