@@ -18,15 +18,22 @@ namespace PVVT.Audio
         private volatile int _stateInt;
         private volatile float _rpm;
         private volatile float _throttle;
+        private volatile float _speedKmh;
+        private volatile int _surfaceInt;
+        private volatile float _tireSlip;
 
         // Oscillator phases (audio thread only)
         private double _crankPhase;
         private double _starterPhase;
         private double _firingPhase;
         private double _subPhase;
+        private double _screechPhase;
+        private double _roadPhase;
         private float _masterGain;
         private float _noiseFilter;
+        private float _roadNoiseFilter;
         private float _impactEnv;
+        private float _airHissEnv;
         private double _impactThudPhase;
         private uint _rngState = 0x12345678u;
 
@@ -50,18 +57,29 @@ namespace PVVT.Audio
             source.Play();
 
             if (_vehicle != null)
+            {
                 _vehicle.ImpactOccurred += OnVehicleImpact;
+                _vehicle.AirBrakeHiss += OnAirBrakeHiss;
+            }
         }
 
         private void OnDestroy()
         {
             if (_vehicle != null)
+            {
                 _vehicle.ImpactOccurred -= OnVehicleImpact;
+                _vehicle.AirBrakeHiss -= OnAirBrakeHiss;
+            }
         }
 
         private void OnVehicleImpact(float intensity, Vector3 point)
         {
             _impactEnv = Mathf.Max(_impactEnv, Mathf.Clamp(0.25f + intensity * 0.75f, 0.25f, 1.0f));
+        }
+
+        private void OnAirBrakeHiss()
+        {
+            _airHissEnv = 0.75f;
         }
 
         private void Update()
@@ -70,6 +88,9 @@ namespace PVVT.Audio
             _stateInt = (int)_vehicle.State;
             _rpm = _vehicle.EngineRpm;
             _throttle = _vehicle.Throttle;
+            _speedKmh = _vehicle.SpeedKmh;
+            _surfaceInt = (int)_vehicle.CurrentSurface;
+            _tireSlip = _vehicle.MaxTireSlip;
         }
 
         private void OnAudioFilterRead(float[] data, int channels)
@@ -133,6 +154,40 @@ namespace PVVT.Audio
                     }
                 }
 
+                // Surface rolling tire noise & gravel/mud texture
+                float speedNorm = Mathf.Clamp01(_speedKmh / 65f);
+                if (speedNorm > 0.015f)
+                {
+                    float whiteRoad = NextWhiteNoise();
+                    int surf = _surfaceInt;
+                    float roadCutoff = surf == 3 ? 0.22f : (surf == 2 ? 0.06f : (surf == 1 ? 0.14f : 0.05f));
+                    _roadNoiseFilter += (whiteRoad - _roadNoiseFilter) * roadCutoff;
+
+                    _roadPhase += 2.0 * Math.PI * (14.0 + _speedKmh * 0.85) * dt;
+                    if (_roadPhase > 2.0 * Math.PI) _roadPhase -= 2.0 * Math.PI;
+                    float pebblePulse = surf == 3 ? (0.5f + 0.5f * (float)Math.Sin(_roadPhase)) : 1.0f;
+                    float surfGain = surf == 0 ? 0.08f : (surf == 3 ? 0.24f : 0.18f);
+                    sample += _roadNoiseFilter * speedNorm * surfGain * pebblePulse;
+
+                    // Asphalt tire screech on high slip
+                    if (surf == 0 && _tireSlip > 0.42f)
+                    {
+                        float slipStrength = Mathf.Clamp01((_tireSlip - 0.42f) * 1.4f) * speedNorm;
+                        _screechPhase += 2.0 * Math.PI * (720.0 + _speedKmh * 2.5) * dt;
+                        if (_screechPhase > 2.0 * Math.PI) _screechPhase -= 2.0 * Math.PI;
+                        float squeal = (float)Math.Sin(_screechPhase) * 0.55f + (float)Math.Sin(_screechPhase * 1.47) * 0.35f;
+                        sample += squeal * slipStrength * 0.16f;
+                    }
+                }
+
+                // Air brake pneumatic valve release ("pssshhh")
+                if (_airHissEnv > 0.002f)
+                {
+                    float hiss = NextWhiteNoise();
+                    sample += hiss * _airHissEnv * 0.22f;
+                    _airHissEnv *= 0.99982f;
+                }
+
                 // Procedural collision thud + metallic crunch
                 if (_impactEnv > 0.001f)
                 {
@@ -144,7 +199,7 @@ namespace PVVT.Audio
                     _impactEnv *= 0.99965f;
                 }
 
-                float outVal = Mathf.Clamp(sample * _masterGain + (_impactEnv > 0.001f ? sample * 0.5f : 0f), -0.95f, 0.95f);
+                float outVal = Mathf.Clamp(sample * Mathf.Max(_masterGain, 0.35f), -0.95f, 0.95f);
                 for (int c = 0; c < channels; c++)
                 {
                     data[i + c] = outVal;

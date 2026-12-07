@@ -55,6 +55,18 @@ Registro cronológico de avances técnicos, decisiones de arquitectura y estado 
   - Corrección de `ParticleSystem` de chispas (`StopEmittingAndClear` + `playOnAwake = false` antes de fijar `duration`), postes y señales con `FixedJoint` rompible (`breakForce = 2200f`) en lugar de `isKinematic`, conos y tablas rotas en capa `Ignore Raycast` (Layer 2) para evitar que los `WheelCollider` pierdan tracción, asistencia de tracción 6x6 anti-atasco y *cooldown* de `0.40s` entre ticks de daño.
 - **Verificación**: Compilación en Unity `-batchmode` (`Logs/batch_compile_v6.log`) con **ExitCode 0**, **0 errores** y **0 advertencias**.
 
+### 2026-12-06 — Fase 7: Fotorrealismo URP 17, Huellas de Neumáticos, Suspensión Articulada, Espejos Vivos y Audio Multicapa
+- **Calidad URP 17 (`PC_RPAsset.asset`, `PC_Renderer.asset`, `EnvironmentBuilder.cs`, `CameraRigController.cs`)**:
+  - Sombras principales a **4096×4096** y **200 m** de alcance, **MSAA 4x**, **SSAO** reforzado (`Intensity 0.72`, `Radius 0.55`), **Temporal Anti-Aliasing (TAA)**, **Motion Blur** de alta calidad y **Aberración Cromática** sutil.
+- **Huellas de Neumáticos y Surcos (`TireSkidmarkManager.cs`, `ArmoredVehicleController.cs`)**:
+  - *Ring-buffer* dinámico de 1024 segmentos que dibuja marcas negras de frenado/derrape en asfalto y surcos de rodadura en tierra, lodo y piedra bajo las 6 ruedas.
+- **Suspensión 3D Articulada y Espejos Retrovisores Reales (`VehicleBuilder.cs`, `ArmoredVehicleController.cs`)**:
+  - Amortiguadores 3D conectados dinámicamente entre el chasis y los 6 bujes de rueda en movimiento.
+  - Cámaras en vivo (`192×256`) proyectadas con inversión horizontal sobre los espejos retrovisores izquierdo y derecho en cabina.
+- **Audio Procedural Multicapa (`ProceduralDieselAudio.cs`)**:
+  - Síntesis en tiempo real de rodadura según superficie (asfalto, tierra, lodo, piedra), chirrido de neumáticos por deslizamiento y válvula neumática (*pssshhh*) al liberar frenos.
+- **Verificación**: Compilación en Unity `-batchmode` (`Logs/batch_compile_v7b.log`) con **ExitCode 0**, **0 errores** y **0 advertencias**.
+
 ---
 
 ## CONTEXTO IA (Resumen para Continuidad en Nuevas Conversaciones)
@@ -73,5 +85,5 @@ Registro cronológico de avances técnicos, decisiones de arquitectura y estado 
    - **Verificación**: Compilar con `Unity.exe -batchmode -nographics -quit -projectPath "C:\juegosunity\PVVT"` exigiendo `0` errores y `0` advertencias.
 
 3. **Estado Actual (Todo Implementado y Compilando Limpio)**
-   - **HU-01 hasta HU-10 completas**, tablero integral real (RPM, velocidad, odómetro, combustible, temperatura, aceite, batería, aire, integridad de blindaje), 5 vistas de cámara (`[C]`) + órbita con mouse (`[M]`), notificaciones *toast* en pantalla, marcha en texto completo, audio procedural (diésel + impactos), terreno montañoso 3D procedural, objetos destructibles (conos, postes, cajas, barreras Jersey) y reparación en campo (`[R]`).
+   - **HU-01 hasta HU-10 completas**, tablero integral real (RPM, velocidad, odómetro, combustible, temperatura, aceite, batería, aire, integridad de blindaje), 5 vistas de cámara (`[C]`) + órbita con mouse (`[M]`), notificaciones *toast*, marcha en texto completo, audio procedural multicapa (diésel, rodadura, derrape, freno neumático, impactos), URP 4096/TAA/SSAO/Motion Blur, huellas de llantas en vivo, suspensión 3D articulada, espejos retrovisores reales, terreno montañoso 3D procedural, objetos destructibles y reparación en campo (`[R]`).
    - Guía técnica adicional en `PVVT_AI_Blueprint.md`.

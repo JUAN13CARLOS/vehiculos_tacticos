@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using PVVT.Core;
 using PVVT.Input;
 using PVVT.Vehicle;
@@ -57,6 +58,11 @@ namespace PVVT.Cam
             _cam.nearClipPlane = 0.08f;
             _cam.farClipPlane = 2200f;
             _cam.tag = "MainCamera";
+
+            var urpCam = gameObject.AddComponent<UniversalAdditionalCameraData>();
+            urpCam.renderPostProcessing = true;
+            urpCam.antialiasing = AntialiasingMode.TemporalAntiAliasing;
+            urpCam.antialiasingQuality = AntialiasingQuality.High;
 
             gameObject.AddComponent<AudioListener>();
 

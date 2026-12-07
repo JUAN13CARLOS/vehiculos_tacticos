@@ -228,6 +228,13 @@ namespace PVVT.Environment
             colorAdj.contrast.Override(14f);
             colorAdj.saturation.Override(10f);
 
+            var motionBlur = profile.Add<MotionBlur>(true);
+            motionBlur.intensity.Override(0.26f);
+            motionBlur.quality.Override(MotionBlurQuality.High);
+
+            var ca = profile.Add<ChromaticAberration>(true);
+            ca.intensity.Override(0.04f);
+
             volume.profile = profile;
         }
 

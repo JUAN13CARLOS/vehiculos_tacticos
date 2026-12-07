@@ -44,6 +44,7 @@ namespace PVVT.Vehicle
         public float HullIntegrityPercent { get; private set; } = 100f;
         public int CollisionCount { get; private set; }
         public bool IsImmobilized => HullIntegrityPercent <= 0.1f;
+        public float MaxTireSlip { get; private set; }
 
         // Status flags
         public bool BatteryIndicatorOn => State == EngineState.Cranking || State == EngineState.Running;
@@ -76,6 +77,7 @@ namespace PVVT.Vehicle
 
         public event Action<string> StatusNotification;
         public event Action<float, Vector3> ImpactOccurred;
+        public event Action AirBrakeHiss;
 
         private VehicleBuilder.BuildResult _build;
         private Rigidbody _rb;
@@ -99,6 +101,8 @@ namespace PVVT.Vehicle
         private int _speedSamples;
         private bool _faultToggleFlip;
         private float _lastCollisionDamageTime;
+        private TireSkidmarkManager _skidmarks;
+        private bool _wasBrakingHard;
 
         public void Initialize(
             VehicleBuilder.BuildResult build,
@@ -134,6 +138,10 @@ namespace PVVT.Vehicle
             _input.SummaryToggleRequested += ToggleSummary;
 
             _input.SetPowerSteeringActive(false);
+
+            var skidGo = new GameObject("PVVT_TireSkidmarks");
+            _skidmarks = skidGo.AddComponent<TireSkidmarkManager>();
+            _skidmarks.Initialize(_wheels != null ? _wheels.Length : 6);
         }
 
         private void OnDestroy()
@@ -247,6 +255,7 @@ namespace PVVT.Vehicle
         public void ToggleParkingBrake()
         {
             ParkingBrakeOn = !ParkingBrakeOn;
+            AirBrakeHiss?.Invoke();
             StatusNotification?.Invoke(ParkingBrakeOn ? "FRENO DE ESTACIONAMIENTO: ACTIVADO" : "FRENO DE ESTACIONAMIENTO: LIBERADO");
         }
 
@@ -398,6 +407,26 @@ namespace PVVT.Vehicle
             UpdateEngineRpm(Time.fixedDeltaTime);
             ApplyDrivetrainAndBrakes();
             ApplySteering();
+
+            if (_input.Brake > 0.45f)
+                _wasBrakingHard = true;
+            else if (_wasBrakingHard && _input.Brake < 0.08f)
+            {
+                _wasBrakingHard = false;
+                AirBrakeHiss?.Invoke();
+            }
+
+            float maxSlip = 0f;
+            for (int i = 0; i < _wheels.Length; i++)
+            {
+                if (_wheels[i].GetGroundHit(out WheelHit hit))
+                {
+                    float s = Mathf.Abs(hit.forwardSlip) + Mathf.Abs(hit.sidewaysSlip);
+                    if (s > maxSlip) maxSlip = s;
+                }
+                _skidmarks?.SampleWheel(i, _wheels[i], CurrentSurface, SpeedKmh);
+            }
+            MaxTireSlip = maxSlip;
         }
 
         private void SampleSurfaceUnderVehicle()
@@ -693,6 +722,23 @@ namespace PVVT.Vehicle
             {
                 _wheels[i].GetWorldPose(out Vector3 pos, out Quaternion rot);
                 _wheelVisuals[i].SetPositionAndRotation(pos, rot);
+
+                if (_build != null && _build.SuspensionStruts != null && _build.SuspensionTopMountsLocal != null &&
+                    i < _build.SuspensionStruts.Length && _build.SuspensionStruts[i] != null)
+                {
+                    Vector3 topWorld = transform.TransformPoint(_build.SuspensionTopMountsLocal[i]);
+                    Vector3 hubWorld = pos;
+                    Vector3 mid = (topWorld + hubWorld) * 0.5f;
+                    Vector3 dir = topWorld - hubWorld;
+                    float len = Mathf.Max(0.15f, dir.magnitude);
+
+                    Transform strut = _build.SuspensionStruts[i];
+                    strut.position = mid;
+                    strut.up = dir.normalized;
+                    Vector3 sc = strut.localScale;
+                    sc.y = len * 0.5f;
+                    strut.localScale = sc;
+                }
             }
         }
 

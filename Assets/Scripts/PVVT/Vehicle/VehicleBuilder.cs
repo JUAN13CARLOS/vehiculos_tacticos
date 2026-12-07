@@ -20,6 +20,8 @@ namespace PVVT.Vehicle
             public Rigidbody Rigidbody;
             public WheelCollider[] WheelColliders;
             public Transform[] WheelVisuals;
+            public Transform[] SuspensionStruts;
+            public Vector3[] SuspensionTopMountsLocal;
             public Transform SteeringWheelPivot;
             public Transform GearShifterPivot;
 
@@ -168,20 +170,13 @@ namespace PVVT.Vehicle
             CreateVisualCylinder("ExhaustPipe", root.transform, new Vector3(1.22f, 1.15f, -2.45f), Quaternion.Euler(-8f, 0f, 0f), new Vector3(0.11f, 0.42f, 0.11f), steelMat);
             var exhaustParticles = CreateExhaustParticles(root.transform, new Vector3(1.22f, 1.56f, -2.52f));
 
-            // Visible Axle Housings & Suspension Struts
+            // Visible Axle Housings
             for (int axle = 0; axle < PVVTConfig.AxleZPositions.Length; axle++)
             {
                 float z = PVVTConfig.AxleZPositions[axle];
                 CreateVisualCylinder($"AxleTube_{axle}", root.transform,
                     new Vector3(0f, PVVTConfig.WheelMountY - 0.10f, z), Quaternion.Euler(0f, 0f, 90f),
                     new Vector3(0.14f, PVVTConfig.TrackHalfWidth, 0.14f), darkArmorMat);
-
-                for (int s = -1; s <= 1; s += 2)
-                {
-                    CreateVisualCylinder($"Strut_{axle}_{s}", root.transform,
-                        new Vector3(s * 0.92f, 0.05f, z), Quaternion.Euler(0f, 0f, s * -12f),
-                        new Vector3(0.09f, 0.34f, 0.09f), steelMat);
-                }
             }
 
             // --- CABIN STRUCTURE & DETAILED INTERIOR ---
@@ -203,12 +198,44 @@ namespace PVVT.Vehicle
                 new Vector3(0f, 1.32f, 1.50f), new Vector3(0.08f, 0.80f, 0.10f), cabinMat, false)
                 .transform.localRotation = Quaternion.Euler(-16f, 0f, 0f);
 
-            // Side Rearview Mirrors (visible from cabin & exterior)
+            // Side Rearview Mirrors (live RenderTexture mirror cameras!)
+            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (unlitShader == null) unlitShader = Shader.Find("Unlit/Texture");
             for (int side = -1; side <= 1; side += 2)
             {
                 CreateVisualBox($"MirrorArm_{side}", cabin.transform, new Vector3(side * 1.18f, 1.36f, 1.42f), new Vector3(0.28f, 0.04f, 0.04f), darkArmorMat, false);
                 CreateVisualBox($"MirrorHousing_{side}", cabin.transform, new Vector3(side * 1.32f, 1.32f, 1.40f), new Vector3(0.06f, 0.26f, 0.14f), darkArmorMat, false);
-                CreateVisualBox($"MirrorGlass_{side}", cabin.transform, new Vector3(side * 1.32f, 1.32f, 1.32f), new Vector3(0.05f, 0.22f, 0.02f), mirrorMat, false);
+
+                var mirrorRt = new RenderTexture(192, 256, 16);
+                var mirrorCamGo = new GameObject($"MirrorCam_{side}");
+                mirrorCamGo.transform.SetParent(cabin.transform, false);
+                mirrorCamGo.transform.localPosition = new Vector3(side * 1.34f, 1.32f, 1.36f);
+                mirrorCamGo.transform.localRotation = Quaternion.Euler(3f, 180f + side * -7f, 0f);
+                var mCam = mirrorCamGo.AddComponent<UnityEngine.Camera>();
+                mCam.fieldOfView = 52f;
+                mCam.nearClipPlane = 0.25f;
+                mCam.farClipPlane = 140f;
+                mCam.targetTexture = mirrorRt;
+
+                Material liveMirrorMat = mirrorMat;
+                if (unlitShader != null)
+                {
+                    liveMirrorMat = new Material(unlitShader) { name = $"LiveMirrorMat_{side}" };
+                    liveMirrorMat.mainTexture = mirrorRt;
+                    if (liveMirrorMat.HasProperty("_BaseMap")) liveMirrorMat.SetTexture("_BaseMap", mirrorRt);
+                    // Mirror horizontally
+                    liveMirrorMat.mainTextureScale = new Vector2(-1f, 1f);
+                    liveMirrorMat.mainTextureOffset = new Vector2(1f, 0f);
+                }
+
+                var glass = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                glass.name = $"MirrorGlass_{side}";
+                glass.transform.SetParent(cabin.transform, false);
+                glass.transform.localPosition = new Vector3(side * 1.32f, 1.32f, 1.325f);
+                glass.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                glass.transform.localScale = new Vector3(0.12f, 0.22f, 1f);
+                glass.GetComponent<MeshRenderer>().sharedMaterial = liveMirrorMat;
+                Object.Destroy(glass.GetComponent<Collider>());
             }
 
             // Windshield Glass + Animated 3D Wipers
@@ -341,16 +368,19 @@ namespace PVVT.Vehicle
             var rainParticles = CreateRainParticles(root.transform);
             var sprayParticles = CreateWheelSprayParticles(root.transform);
 
-            // 6x6 WheelColliders & Multi-part Wheel Visuals
+            // 6x6 WheelColliders, Multi-part Wheel Visuals & Articulated Suspension Struts
             var wheelColliders = new WheelCollider[6];
             var wheelVisuals = new Transform[6];
+            var suspensionStruts = new Transform[6];
+            var suspensionTopMounts = new Vector3[6];
             int idx = 0;
             for (int axle = 0; axle < PVVTConfig.AxleZPositions.Length; axle++)
             {
                 float z = PVVTConfig.AxleZPositions[axle];
                 for (int side = 0; side < 2; side++)
                 {
-                    float x = side == 0 ? -PVVTConfig.TrackHalfWidth : PVVTConfig.TrackHalfWidth;
+                    float s = side == 0 ? -1f : 1f;
+                    float x = s * PVVTConfig.TrackHalfWidth;
                     string wheelName = $"Wheel_Axle{axle}_{(side == 0 ? "L" : "R")}";
 
                     var wcObj = new GameObject(wheelName + "_Collider");
@@ -361,8 +391,14 @@ namespace PVVT.Vehicle
                     ConfigureWheelCollider(wc);
                     wheelColliders[idx] = wc;
 
-                    var visObj = CreateDetailedWheelVisual(wheelName + "_Visual", root.transform, tireMat, rimMat, steelMat, side == 0 ? -1f : 1f);
+                    var visObj = CreateDetailedWheelVisual(wheelName + "_Visual", root.transform, tireMat, rimMat, steelMat, s);
                     wheelVisuals[idx] = visObj.transform;
+
+                    suspensionTopMounts[idx] = new Vector3(s * 0.84f, 0.22f, z);
+                    var strutGo = CreateVisualCylinder($"SuspensionStrut_{idx}", root.transform,
+                        suspensionTopMounts[idx], Quaternion.identity, new Vector3(0.11f, 0.35f, 0.11f), steelMat);
+                    suspensionStruts[idx] = strutGo.transform;
+
                     idx++;
                 }
             }
@@ -373,6 +409,8 @@ namespace PVVT.Vehicle
                 Rigidbody = rb,
                 WheelColliders = wheelColliders,
                 WheelVisuals = wheelVisuals,
+                SuspensionStruts = suspensionStruts,
+                SuspensionTopMountsLocal = suspensionTopMounts,
                 SteeringWheelPivot = steeringWheelPivot,
                 GearShifterPivot = shifterPivot,
                 DriverCameraAnchor = driverAnchor,
@@ -611,7 +649,7 @@ namespace PVVT.Vehicle
             return go;
         }
 
-        private static void CreateVisualCylinder(string name, Transform parent, Vector3 localPos, Quaternion localRot, Vector3 scale, Material mat)
+        private static GameObject CreateVisualCylinder(string name, Transform parent, Vector3 localPos, Quaternion localRot, Vector3 scale, Material mat)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = name;
@@ -625,6 +663,7 @@ namespace PVVT.Vehicle
 
             var r = go.GetComponent<MeshRenderer>();
             if (r != null && mat != null) r.sharedMaterial = mat;
+            return go;
         }
 
         private static Material CreateTransparentGlassMaterial()
