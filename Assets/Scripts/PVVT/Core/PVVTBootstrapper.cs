@@ -23,17 +23,17 @@ namespace PVVT.Core
 
             var simRoot = new GameObject("PVVT_SimulationRoot");
 
-            EnsureLighting(simRoot.transform);
+            Light sunLight = EnsureLighting(simRoot.transform);
 
-            var env = EnvironmentBuilder.Build();
-            env.transform.SetParent(simRoot.transform, true);
+            var envBuild = EnvironmentBuilder.Build();
+            envBuild.Root.transform.SetParent(simRoot.transform, true);
 
             var vehicleBuild = VehicleBuilder.Build();
             vehicleBuild.Root.transform.SetParent(simRoot.transform, true);
 
             var inputReader = vehicleBuild.Root.AddComponent<VehicleInputReader>();
             var vehicleController = vehicleBuild.Root.AddComponent<ArmoredVehicleController>();
-            vehicleController.Initialize(vehicleBuild, inputReader);
+            vehicleController.Initialize(vehicleBuild, inputReader, envBuild, sunLight);
 
             var dieselAudio = vehicleBuild.Root.AddComponent<ProceduralDieselAudio>();
             dieselAudio.Initialize(vehicleController);
@@ -46,34 +46,28 @@ namespace PVVT.Core
             var hudObj = new GameObject("PVVT_DashboardHUD");
             hudObj.transform.SetParent(simRoot.transform, true);
             var hud = hudObj.AddComponent<DashboardHUD>();
-            hud.Initialize(vehicleController, inputReader);
+            hud.Initialize(vehicleController, inputReader, camRig);
         }
 
-        private static void EnsureLighting(Transform parent)
+        private static Light EnsureLighting(Transform parent)
         {
             var lights = Object.FindObjectsByType<Light>();
-            bool hasDirectional = false;
             foreach (var l in lights)
             {
                 if (l.type == LightType.Directional)
-                {
-                    hasDirectional = true;
-                    break;
-                }
+                    return l;
             }
 
-            if (!hasDirectional)
-            {
-                var lightGo = new GameObject("PVVT_DirectionalLight");
-                lightGo.transform.SetParent(parent, false);
-                lightGo.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
+            var lightGo = new GameObject("PVVT_DirectionalLight");
+            lightGo.transform.SetParent(parent, false);
+            lightGo.transform.rotation = Quaternion.Euler(46f, -34f, 0f);
 
-                var dirLight = lightGo.AddComponent<Light>();
-                dirLight.type = LightType.Directional;
-                dirLight.intensity = 1.25f;
-                dirLight.color = new Color(1.0f, 0.96f, 0.90f);
-                dirLight.shadows = LightShadows.Soft;
-            }
+            var dirLight = lightGo.AddComponent<Light>();
+            dirLight.type = LightType.Directional;
+            dirLight.intensity = 1.25f;
+            dirLight.color = new Color(1.0f, 0.96f, 0.90f);
+            dirLight.shadows = LightShadows.Soft;
+            return dirLight;
         }
     }
 }
