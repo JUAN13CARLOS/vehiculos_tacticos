@@ -433,7 +433,7 @@ namespace PVVT.Vehicle
                 _wheels[i].sidewaysFriction = side;
             }
 
-            _rb.linearDamping = 0.04f * _surfaceDrag;
+            _rb.linearDamping = 0.018f * _surfaceDrag;
         }
 
         private void UpdateEngineRpm(float dt)
@@ -484,13 +484,15 @@ namespace PVVT.Vehicle
                 float torqueFactor = EvaluateDieselTorqueFactor(EngineRpm);
                 float totalRatio = PVVTConfig.GearRatios[CurrentGear] * PVVTConfig.FinalDriveRatio;
 
-                float revGovernor = 1f;
-                if (CurrentGear == PVVTConfig.ReverseGearIndex && SpeedKmh > 20f)
-                    revGovernor = Mathf.InverseLerp(23f, 20f, SpeedKmh);
+                float speedGovernor = 1f;
+                if (CurrentGear == PVVTConfig.ReverseGearIndex && SpeedKmh > 22f)
+                    speedGovernor = Mathf.InverseLerp(26f, 22f, SpeedKmh);
+                else if (CurrentGear != PVVTConfig.ReverseGearIndex && SpeedKmh > 96f)
+                    speedGovernor = Mathf.InverseLerp(104f, 96f, SpeedKmh);
 
                 float faultPowerScale = ActiveFault == FaultType.EngineOverheat ? 0.38f : 1f;
 
-                float totalWheelTorque = PVVTConfig.PeakDieselTorqueNm * torqueFactor * _input.Throttle * totalRatio * 0.42f * revGovernor * faultPowerScale;
+                float totalWheelTorque = PVVTConfig.PeakDieselTorqueNm * torqueFactor * _input.Throttle * totalRatio * 0.92f * speedGovernor * faultPowerScale;
                 if (EngineRpm >= PVVTConfig.MaxRpm - 150f)
                     totalWheelTorque *= Mathf.InverseLerp(PVVTConfig.MaxRpm, PVVTConfig.MaxRpm - 150f, EngineRpm);
 

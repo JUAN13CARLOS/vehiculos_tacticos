@@ -531,7 +531,7 @@ namespace PVVT.Vehicle
         {
             wc.mass = 120f;
             wc.radius = PVVTConfig.WheelRadius;
-            wc.wheelDampingRate = 1.2f;
+            wc.wheelDampingRate = 0.45f;
             wc.suspensionDistance = PVVTConfig.SuspensionDistance;
             wc.forceAppPointDistance = 0.1f;
 
