@@ -15,8 +15,8 @@ namespace PVVT.Environment
     /// <summary>
     /// Gives environment props realistic physical reactions to vehicle impacts:
     /// - Cones fly and tumble without damaging a 14-ton armored hull
-    /// - Light poles and signs snap from their base, fly, and kill their lamp emission
-    /// - Crates shatter into flying wooden planks on high-speed impacts
+    /// - Light poles and signs use a breakable FixedJoint so they snap cleanly on impact and kill lamp emission
+    /// - Crates shatter into flying wooden planks (on IgnoreRaycast layer so wheels never wedge on them)
     /// - Concrete barriers, barrels, and rocks transfer heavy kinetic shock and sparks
     /// </summary>
     public sealed class DestructibleProp : MonoBehaviour
@@ -33,7 +33,7 @@ namespace PVVT.Environment
         public void Configure(
             PropKind kind,
             float hullDamageScale,
-            bool startKinematic = false,
+            bool useBreakableJoint = false,
             Renderer lampRenderer = null,
             Material debrisMat = null)
         {
@@ -42,10 +42,26 @@ namespace PVVT.Environment
             _lampRenderer = lampRenderer;
             _crateDebrisMat = debrisMat;
             _rb = GetComponent<Rigidbody>();
-            if (_rb != null && startKinematic)
+
+            if (_rb != null && useBreakableJoint)
             {
-                _rb.isKinematic = true;
+                _rb.isKinematic = false;
+                var joint = gameObject.AddComponent<FixedJoint>();
+                joint.breakForce = 2200f;
+                joint.breakTorque = 1200f;
             }
+        }
+
+        private void OnJointBreak(float breakForce)
+        {
+            if (_detached) return;
+            _detached = true;
+
+            if (_lampRenderer != null && _lampRenderer.material.HasProperty("_EmissionColor"))
+            {
+                _lampRenderer.material.SetColor("_EmissionColor", Color.black);
+            }
+            SpawnImpactBurst(transform.position + Vector3.up * 0.5f, new Color(1.0f, 0.78f, 0.25f), 14, 5.5f);
         }
 
         private void OnCollisionEnter(Collision collision)
@@ -59,22 +75,13 @@ namespace PVVT.Environment
             Vector3 pushDir = (transform.position - collision.transform.position).normalized;
             pushDir = (pushDir + Vector3.up * 0.42f).normalized;
 
-            if (Kind == PropKind.BreakablePole && !_detached)
+            if (Kind == PropKind.BreakablePole)
             {
-                if (impactSpeed < 2.0f) return;
-                _detached = true;
-                if (_rb != null)
+                if (_rb != null && impactSpeed >= 2.0f)
                 {
-                    _rb.isKinematic = false;
-                    _rb.AddForceAtPosition(pushDir * Mathf.Clamp(impactSpeed * 140f, 350f, 2400f), hitPoint, ForceMode.Impulse);
-                    _rb.AddTorque(Random.insideUnitSphere * Mathf.Clamp(impactSpeed * 45f, 80f, 650f), ForceMode.Impulse);
+                    _rb.AddForceAtPosition(pushDir * Mathf.Clamp(impactSpeed * 95f, 220f, 1800f), hitPoint, ForceMode.Impulse);
+                    _rb.AddTorque(Random.insideUnitSphere * Mathf.Clamp(impactSpeed * 35f, 60f, 450f), ForceMode.Impulse);
                 }
-
-                if (_lampRenderer != null && _lampRenderer.material.HasProperty("_EmissionColor"))
-                {
-                    _lampRenderer.material.SetColor("_EmissionColor", Color.black);
-                }
-                SpawnImpactBurst(hitPoint, new Color(1.0f, 0.78f, 0.25f), 14, 5.5f);
                 return;
             }
 
@@ -86,7 +93,7 @@ namespace PVVT.Environment
 
             if (_rb != null && !_rb.isKinematic)
             {
-                float boost = Kind == PropKind.Cone ? 2.4f : (Kind == PropKind.Barrel ? 1.5f : 1.0f);
+                float boost = Kind == PropKind.Cone ? 2.6f : (Kind == PropKind.Barrel ? 1.5f : 1.0f);
                 _rb.AddForceAtPosition(pushDir * impactSpeed * _rb.mass * 0.22f * boost, hitPoint, ForceMode.Impulse);
             }
         }
@@ -101,6 +108,7 @@ namespace PVVT.Environment
             {
                 var plank = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 plank.name = "CrateDebris";
+                plank.layer = 2; // Ignore Raycast so WheelColliders never wedge on debris
                 plank.transform.position = origin + Random.insideUnitSphere * 0.45f;
                 plank.transform.rotation = Random.rotation;
                 plank.transform.localScale = new Vector3(0.75f, 0.12f, 0.22f);
@@ -114,7 +122,7 @@ namespace PVVT.Environment
                 Vector3 eject = (Random.insideUnitSphere + Vector3.up * 0.85f).normalized;
                 drb.AddForce(eject * Random.Range(28f, 65f) - relVel * 0.35f, ForceMode.Impulse);
                 drb.AddTorque(Random.insideUnitSphere * 18f, ForceMode.Impulse);
-                Destroy(plank, 12f);
+                Destroy(plank, 10f);
             }
 
             Destroy(gameObject);
@@ -125,7 +133,10 @@ namespace PVVT.Environment
             var go = new GameObject("PVVT_ImpactSparks");
             go.transform.position = pos;
             var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
             var main = ps.main;
+            main.playOnAwake = false;
             main.duration = 0.4f;
             main.loop = false;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.55f);

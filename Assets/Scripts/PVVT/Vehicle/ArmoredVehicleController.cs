@@ -98,6 +98,7 @@ namespace PVVT.Vehicle
         private float _speedSum;
         private int _speedSamples;
         private bool _faultToggleFlip;
+        private float _lastCollisionDamageTime;
 
         public void Initialize(
             VehicleBuilder.BuildResult build,
@@ -531,6 +532,20 @@ namespace PVVT.Vehicle
                 _wheels[i].motorTorque = wheelTorquePerWheel;
                 _wheels[i].brakeTorque = brakeTorquePerWheel;
             }
+
+            // 6x6 low-range crawl assist if wheels lose ground contact on debris/obstacles while throttling
+            if (State == EngineState.Running && inDriveOrReverse && !ParkingBrakeOn && !IsImmobilized && _input.Throttle > 0.15f && SpeedKmh < 3.5f)
+            {
+                int grounded = 0;
+                for (int i = 0; i < _wheels.Length; i++)
+                    if (_wheels[i].isGrounded) grounded++;
+
+                if (grounded < 4)
+                {
+                    float dir = CurrentGear == PVVTConfig.ReverseGearIndex ? -1f : 1f;
+                    _rb.AddForce(transform.forward * (dir * _input.Throttle * 24000f), ForceMode.Force);
+                }
+            }
         }
 
         private void ApplySteering()
@@ -716,8 +731,10 @@ namespace PVVT.Vehicle
             ImpactOccurred?.Invoke(Mathf.Clamp01(impactNorm), contact.point);
 
             if (damageScale <= 0.01f) return;
+            if (Time.time - _lastCollisionDamageTime < 0.40f) return;
+            _lastCollisionDamageTime = Time.time;
 
-            float damage = Mathf.Clamp((relSpeed - 2.0f) * 1.15f * damageScale, 0.5f, 32f);
+            float damage = Mathf.Clamp((relSpeed - 2.0f) * 1.05f * damageScale, 0.5f, 22f);
             float prevIntegrity = HullIntegrityPercent;
             HullIntegrityPercent = Mathf.Max(0f, HullIntegrityPercent - damage);
             CollisionCount++;

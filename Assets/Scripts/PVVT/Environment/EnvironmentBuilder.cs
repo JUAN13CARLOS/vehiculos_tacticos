@@ -355,7 +355,7 @@ namespace PVVT.Environment
             rb.angularDamping = 0.35f;
 
             var prop = pole.AddComponent<DestructibleProp>();
-            prop.Configure(PropKind.BreakablePole, 0.25f, startKinematic: true, lampRenderer: lamp.GetComponent<MeshRenderer>());
+            prop.Configure(PropKind.BreakablePole, 0.25f, useBreakableJoint: true, lampRenderer: lamp.GetComponent<MeshRenderer>());
             _ = shaft;
         }
 
@@ -431,10 +431,12 @@ namespace PVVT.Environment
         private static void SpawnTrafficCone(string name, Transform parent, Vector3 pos, Material coneMat, Material baseMat, Material stripeMat)
         {
             var cone = new GameObject(name);
+            cone.layer = 2; // Ignore Raycast so WheelColliders never get lifted by cones
             cone.transform.SetParent(parent, false);
             cone.transform.position = pos;
 
             var baseBox = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            baseBox.layer = 2;
             baseBox.transform.SetParent(cone.transform, false);
             baseBox.transform.localPosition = new Vector3(0f, 0.04f, 0f);
             baseBox.transform.localScale = new Vector3(0.46f, 0.08f, 0.46f);
@@ -574,7 +576,7 @@ namespace PVVT.Environment
             var rb = marker.AddComponent<Rigidbody>();
             rb.mass = 35f;
             rb.linearDamping = 0.25f;
-            marker.AddComponent<DestructibleProp>().Configure(PropKind.BreakablePole, 0.12f, startKinematic: true);
+            marker.AddComponent<DestructibleProp>().Configure(PropKind.BreakablePole, 0.12f, useBreakableJoint: true);
 
             var textObj = new GameObject("Label");
             textObj.transform.SetParent(marker.transform, false);
